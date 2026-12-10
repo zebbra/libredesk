@@ -178,6 +178,13 @@
           >
             <PreviousConversations />
           </AccordionContent>
+
+          <AccordionContent
+            v-else-if="section.id === 'linked_conversations'"
+            class="accordion-content"
+          >
+            <LinkedConversations />
+          </AccordionContent>
         </AccordionItem>
       </Accordion>
     </TabsContent>
@@ -217,6 +224,7 @@ import CustomAttributes from '@/features/conversation/sidebar/CustomAttributes.v
 import { useCustomAttributeStore } from '@/stores/customAttributes'
 import ContactNotes from '@/features/contact/ContactNotes.vue'
 import PreviousConversations from '@/features/conversation/sidebar/PreviousConversations.vue'
+import LinkedConversations from '@/features/conversation/sidebar/LinkedConversations.vue'
 import ConversationSideBarPageVisits from '@/features/conversation/sidebar/ConversationSideBarPageVisits.vue'
 import SelectComboBox from '@main/components/combobox/SelectCombobox.vue'
 import SelectAgentCombobox from '@main/components/combobox/SelectAgentCombobox.vue'
@@ -256,7 +264,8 @@ const sections = computed(() => [
     visible: !!conversationStore.current?.contact?.id,
     permitted: userStore.can('contact_notes:read')
   },
-  { id: 'previous_conversations', label: t('globals.terms.conversation', 2) }
+  { id: 'previous_conversations', label: t('globals.terms.conversation', 2) },
+  { id: 'linked_conversations', label: t('conversation.links.title') }
 ])
 const sectionOrder = useStorage(
   computed(() => `conversation-sidebar-section-order:${userStore.userID}`),

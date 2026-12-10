@@ -344,6 +344,9 @@ const retryMessage = (cuuid, uuid) =>
   http.put(`/api/v1/conversations/${cuuid}/messages/${uuid}/retry`)
 const deleteMessage = (cuuid, uuid) =>
   http.delete(`/api/v1/conversations/${cuuid}/messages/${uuid}`)
+const mergeConversation = (uuid, target) =>
+  http.post(`/api/v1/conversations/${uuid}/merge`, { target })
+const getConversationLinks = (uuid) => http.get(`/api/v1/conversations/${uuid}/links`)
 const getConversationMessages = (uuid, params) =>
   http.get(`/api/v1/conversations/${uuid}/messages`, { params, abortOnRoute: true })
 const sendMessage = (uuid, data) =>
@@ -754,6 +757,8 @@ export default {
   sendMessage,
   retryMessage,
   deleteMessage,
+  mergeConversation,
+  getConversationLinks,
   createUser,
   createInbox,
   updateInbox,

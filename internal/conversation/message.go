@@ -970,6 +970,10 @@ func (m *Manager) getMessageActivityContent(activityType, newValue, actorName st
 		content = fmt.Sprintf("%s joined the conversation", newValue)
 	case models.ActivityCSATNotSent:
 		content = m.i18n.T("conversation.whatsapp.csatNotSent")
+	case models.ActivityMergedInto:
+		content = fmt.Sprintf("%s merged this conversation into #%s", actorName, newValue)
+	case models.ActivityMergedFrom:
+		content = fmt.Sprintf("%s merged #%s into this conversation", actorName, newValue)
 	default:
 		return "", fmt.Errorf("invalid activity type %s", activityType)
 	}

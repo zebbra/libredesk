@@ -339,6 +339,14 @@ type queries struct {
 	LockCampaignDelivery     *sqlx.Stmt `query:"lock-campaign-delivery"`
 	CompleteCampaignDelivery *sqlx.Stmt `query:"complete-campaign-delivery"`
 	AssignProactiveTeam      *sqlx.Stmt `query:"assign-proactive-team"`
+	// Merge, split and link queries.
+	MoveConversationMessages       *sqlx.Stmt `query:"move-conversation-messages"`
+	CopyConversationParticipants   *sqlx.Stmt `query:"copy-conversation-participants"`
+	CopyConversationTags           *sqlx.Stmt `query:"copy-conversation-tags"`
+	RefreshConversationLastMessage *sqlx.Stmt `query:"refresh-conversation-last-message"`
+	InsertConversationLink         *sqlx.Stmt `query:"insert-conversation-link"`
+	GetConversationLinks           *sqlx.Stmt `query:"get-conversation-links"`
+	DeleteConversationLink         *sqlx.Stmt `query:"delete-conversation-link"`
 	// Conversation queries.
 	GetConversationUUID                 *sqlx.Stmt `query:"get-conversation-uuid"`
 	GetConversationInboxContact         *sqlx.Stmt `query:"get-conversation-inbox-contact"`

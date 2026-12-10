@@ -1,0 +1,81 @@
+package main
+
+import (
+	"strings"
+
+	amodels "github.com/abhinavxd/libredesk/internal/auth/models"
+	"github.com/abhinavxd/libredesk/internal/envelope"
+	umodels "github.com/abhinavxd/libredesk/internal/user/models"
+	"github.com/zerodha/fastglue"
+)
+
+// conversationTargetRequest names another conversation by UUID or reference number.
+type conversationTargetRequest struct {
+	Target string `json:"target"`
+}
+
+// resolveTargetConversation looks up the conversation a request names and checks the agent may access it.
+func resolveTargetConversation(r *fastglue.Request, app *App, user umodels.User) (string, error) {
+	var req conversationTargetRequest
+	if err := r.Decode(&req, "json"); err != nil {
+		return "", envelope.NewError(envelope.InputError, app.i18n.T("errors.parsingRequest"), nil)
+	}
+	target := strings.TrimSpace(req.Target)
+	if target == "" {
+		return "", envelope.NewError(envelope.InputError, "target conversation is required", nil)
+	}
+	conv, err := app.conversation.LookupConversation(target)
+	if err != nil {
+		return "", err
+	}
+	if _, err := enforceConversationAccess(app, conv.UUID, user); err != nil {
+		return "", err
+	}
+	return conv.UUID, nil
+}
+
+// handleMergeConversation merges the conversation in the path into the target conversation.
+func handleMergeConversation(r *fastglue.Request) error {
+	var (
+		app   = r.Context.(*App)
+		uuid  = r.RequestCtx.UserValue("uuid").(string)
+		auser = r.RequestCtx.UserValue("user").(amodels.User)
+	)
+	user, err := app.user.GetAgentCachedOrLoad(auser.ID)
+	if err != nil {
+		return sendErrorEnvelope(r, err)
+	}
+	if _, err := enforceConversationAccess(app, uuid, user); err != nil {
+		return sendErrorEnvelope(r, err)
+	}
+	targetUUID, err := resolveTargetConversation(r, app, user)
+	if err != nil {
+		return sendErrorEnvelope(r, err)
+	}
+	if err := app.conversation.MergeConversations(uuid, targetUUID, user); err != nil {
+		return sendErrorEnvelope(r, err)
+	}
+	return r.SendEnvelope(map[string]string{"uuid": targetUUID})
+}
+
+// handleGetConversationLinks returns the conversations linked to a conversation.
+func handleGetConversationLinks(r *fastglue.Request) error {
+	var (
+		app   = r.Context.(*App)
+		uuid  = r.RequestCtx.UserValue("uuid").(string)
+		auser = r.RequestCtx.UserValue("user").(amodels.User)
+	)
+	user, err := app.user.GetAgentCachedOrLoad(auser.ID)
+	if err != nil {
+		return sendErrorEnvelope(r, err)
+	}
+	conv, err := enforceConversationAccess(app, uuid, user)
+	if err != nil {
+		return sendErrorEnvelope(r, err)
+	}
+	links, err := app.conversation.GetConversationLinks(conv.ID)
+	if err != nil {
+		return sendErrorEnvelope(r, err)
+	}
+	return r.SendEnvelope(links)
+}

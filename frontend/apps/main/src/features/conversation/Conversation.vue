@@ -93,6 +93,9 @@
             >
               {{ t('conversation.summarize') }}
             </DropdownMenuItem>
+            <DropdownMenuItem v-if="canMerge" @click="mergeOpen = true">
+              {{ t('conversation.merge') }}
+            </DropdownMenuItem>
           </DropdownMenuContent>
         </DropdownMenu>
       </div>
@@ -104,6 +107,35 @@
       <WhatsAppComposer v-if="isWhatsAppChannel && canCompose" />
       <ReplyBox v-else-if="canCompose" />
     </div>
+
+    <Dialog :open="mergeOpen" @update:open="mergeOpen = $event">
+      <DialogContent class="sm:max-w-md">
+        <DialogHeader>
+          <DialogTitle>{{ t('conversation.merge') }}</DialogTitle>
+          <DialogDescription>{{ t('conversation.mergeDescription') }}</DialogDescription>
+        </DialogHeader>
+        <form class="flex gap-2" @submit.prevent="merge(mergeTarget)">
+          <Input v-model="mergeTarget" :placeholder="t('conversation.mergeTargetPlaceholder')" />
+          <Button type="submit" :disabled="!mergeTarget.trim() || merging">
+            {{ t('conversation.mergeAction') }}
+          </Button>
+        </form>
+        <div v-if="mergeCandidates.length" class="space-y-1">
+          <p class="text-xs text-muted-foreground">{{ t('conversation.mergeContactConversations') }}</p>
+          <button
+            v-for="c in mergeCandidates"
+            :key="c.uuid"
+            type="button"
+            class="block w-full text-left p-2 rounded-md hover:bg-accent/40 text-sm"
+            :disabled="merging"
+            @click="merge(c.uuid)"
+          >
+            <span class="font-medium truncate block">{{ c.subject }}</span>
+            <span class="text-xs text-muted-foreground">{{ formatMessageTimestamp(c.created_at) }}</span>
+          </button>
+        </div>
+      </DialogContent>
+    </Dialog>
   </div>
 </template>
 
@@ -128,6 +160,14 @@ import {
 import { Tooltip, TooltipContent, TooltipTrigger } from '@shared-ui/components/ui/tooltip'
 import { formatMessageTimestamp } from '@shared-ui/utils/datetime.js'
 import { Button } from '@shared-ui/components/ui/button'
+import { Input } from '@shared-ui/components/ui/input'
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogHeader,
+  DialogTitle
+} from '@shared-ui/components/ui/dialog'
 import MessageList from '@/features/conversation/message/MessageList.vue'
 import ReplyBox from './ReplyBox.vue'
 import WhatsAppComposer from './WhatsAppComposer.vue'
@@ -219,6 +259,44 @@ const summarize = async () => {
     })
   } finally {
     isSummarizing.value = false
+  }
+}
+
+const mergeOpen = ref(false)
+const mergeTarget = ref('')
+const merging = ref(false)
+const canMerge = computed(
+  () =>
+    conversationStore.current?.inbox_channel === 'email' &&
+    userStore.can(perms.CONVERSATIONS_WRITE)
+)
+const mergeCandidates = computed(() =>
+  (conversationStore.current?.previous_conversations || []).filter(
+    (c) => c.uuid !== conversationStore.current?.uuid
+  )
+)
+
+// Merges the open conversation into the target and opens the target.
+const merge = async (target) => {
+  const conversation = conversationStore.current
+  if (!conversation || !target?.trim() || merging.value) return
+  merging.value = true
+  try {
+    const resp = await api.mergeConversation(conversation.uuid, target.trim())
+    const targetUUID = resp.data.data.uuid
+    conversationStore.forgetConversation(conversation.uuid)
+    conversationStore.forgetConversation(targetUUID)
+    mergeOpen.value = false
+    mergeTarget.value = ''
+    emitter.emit(EMITTER_EVENTS.SHOW_TOAST, { description: t('conversation.mergeSuccess') })
+    router.push({ name: route.name, params: { ...route.params, uuid: targetUUID } })
+  } catch (error) {
+    emitter.emit(EMITTER_EVENTS.SHOW_TOAST, {
+      variant: 'destructive',
+      description: handleHTTPError(error).message
+    })
+  } finally {
+    merging.value = false
   }
 }
 
