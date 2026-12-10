@@ -268,9 +268,21 @@
         :showSendButton="false"
         :showGenerateReply="false"
       />
-      <Button type="submit" :disabled="isDisabled" :isLoading="loading">
-        {{ $t('globals.messages.send') }}
-      </Button>
+      <div class="flex items-center gap-3">
+        <div v-if="canLogAsContact" class="flex items-center gap-2">
+          <Checkbox
+            id="log-without-sending"
+            :checked="logWithoutSending"
+            @update:checked="(v) => (logWithoutSending = v)"
+          />
+          <Label for="log-without-sending" class="text-xs font-normal cursor-pointer">
+            {{ $t('conversation.logWithoutSending') }}
+          </Label>
+        </div>
+        <Button type="submit" :disabled="isDisabled" :isLoading="loading">
+          {{ logWithoutSending ? $t('conversation.logAction') : $t('globals.messages.send') }}
+        </Button>
+      </div>
     </div>
   </form>
 </template>
@@ -280,6 +292,9 @@ const RECIPIENT_TOGGLE_CLASS = 'shrink-0 px-2 text-muted-foreground'
 
 import { Button } from '@shared-ui/components/ui/button'
 import { Input } from '@shared-ui/components/ui/input'
+import { Checkbox } from '@shared-ui/components/ui/checkbox/index.js'
+import { Label } from '@shared-ui/components/ui/label'
+import { permissions as perms } from '@main/constants/permissions.js'
 import { useForm } from 'vee-validate'
 import { toTypedSchema } from '@vee-validate/zod'
 import {
@@ -315,7 +330,7 @@ import { useFileUpload } from '@/composables/useFileUpload'
 import Editor from '@/components/editor/ConversationEditor.vue'
 import SelectAgentCombobox from '@main/components/combobox/SelectAgentCombobox.vue'
 import SelectTeamCombobox from '@main/components/combobox/SelectTeamCombobox.vue'
-import { UserTypeAgent } from '@/constants/user'
+import { UserTypeAgent, UserTypeContact } from '@/constants/user'
 import { IdCard, X } from 'lucide-vue-next'
 import { validateEmail } from '@shared-ui/utils/string'
 import {
@@ -353,6 +368,9 @@ const selectedContact = ref(null)
 const emailInputRef = ref(null)
 const draft = useNewConversationDraft('email')
 const showCc = ref(false)
+// Logs the first message as received from the contact, e.g. after a phone call, so no email goes out.
+const logWithoutSending = ref(false)
+const canLogAsContact = computed(() => userStore.can(perms.MESSAGES_WRITE_AS_CONTACT))
 const showBcc = ref(false)
 const recipientInputRefs = {}
 
@@ -522,7 +540,7 @@ const createConversation = form.handleSubmit(async (values) => {
     }
     // Form data is a snapshot from search. Never let it overwrite the stored contact.
     values.reuse_contact = true
-    values.initiator = UserTypeAgent
+    values.initiator = logWithoutSending.value && canLogAsContact.value ? UserTypeContact : UserTypeAgent
     const conversation = await api.createConversation(values)
     const conversationUUID = conversation.data.data.uuid
 
