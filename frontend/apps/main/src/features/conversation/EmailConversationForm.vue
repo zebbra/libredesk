@@ -269,7 +269,7 @@
         :showGenerateReply="false"
       />
       <div class="flex items-center gap-3">
-        <div v-if="canLogAsContact" class="flex items-center gap-2">
+        <div v-if="canLogAsContact" class="relative flex items-center gap-2">
           <Checkbox
             id="log-without-sending"
             :checked="logWithoutSending"
