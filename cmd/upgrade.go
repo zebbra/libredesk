@@ -53,7 +53,6 @@ var migList = []migFunc{
 	{"v2.10.0-rc.1", migrations.V2_10_0_RC1},
 	{"v2.10.0-rc.2", migrations.V2_10_0_RC2},
 	{"v2.10.0-rc.3", migrations.V2_10_0_RC3},
-	{"v2.10.0-rc.4", migrations.V2_10_0_RC4},
 }
 
 // upgrade upgrades the database to the current version by running SQL migration files
@@ -79,6 +78,9 @@ func upgrade(db *sqlx.DB, fs stuffbin.FileSystem, prompt bool) {
 
 	// No migrations to run.
 	if len(toRun) == 0 {
+		if err := runForkMigrations(db, fs, forkMigList); err != nil {
+			log.Fatalf("error running fork migrations: %v", err)
+		}
 		log.Printf("no upgrades to run. Database is up to date.")
 		return
 	}
@@ -98,6 +100,10 @@ func upgrade(db *sqlx.DB, fs stuffbin.FileSystem, prompt bool) {
 			}
 			log.Fatalf("error recording migration version %s: %v", m.version, err)
 		}
+	}
+
+	if err := runForkMigrations(db, fs, forkMigList); err != nil {
+		log.Fatalf("error running fork migrations: %v", err)
 	}
 
 	log.Printf("upgrade complete")
@@ -158,6 +164,7 @@ func checkPendingUpgrade(db *sqlx.DB) {
 
 	// No migrations to run.
 	if len(toRun) == 0 {
+		checkPendingForkMigrations(db)
 		return
 	}
 
