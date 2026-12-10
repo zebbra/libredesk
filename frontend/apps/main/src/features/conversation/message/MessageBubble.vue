@@ -54,13 +54,17 @@
       </div>
       <div
         class="w-4/5"
-        :class="{ 'flex justify-end items-center gap-2': isOutgoing }"
+        :class="{
+          'flex justify-end items-center gap-2': isOutgoing,
+          'flex items-center gap-2': !isOutgoing && canSplit
+        }"
         style="contain: inline-size"
       >
-        <!-- Delete note menu (private notes, appears on hover, left of bubble) -->
+        <!-- Message menu (appears on hover, beside the bubble) -->
         <div
-          v-if="canDeleteNote"
+          v-if="canDeleteNote || canSplit"
           class="flex-shrink-0 transition-opacity duration-200 can-hover:opacity-0 can-hover:group-hover:opacity-100 focus-within:!opacity-100"
+          :class="{ 'order-last': !isOutgoing }"
         >
           <DropdownMenu>
             <DropdownMenuTrigger as-child>
@@ -69,7 +73,12 @@
               </Button>
             </DropdownMenuTrigger>
             <DropdownMenuContent align="end">
+              <DropdownMenuItem v-if="canSplit" @click="splitAlertOpen = true">
+                <Split class="mr-2 h-4 w-4" />
+                {{ t('conversation.splitMessage') }}
+              </DropdownMenuItem>
               <DropdownMenuItem
+                v-if="canDeleteNote"
                 class="text-destructive focus:text-destructive"
                 @click="alertOpen = true"
               >
@@ -261,6 +270,20 @@
       </AlertDialogFooter>
     </AlertDialogContent>
   </AlertDialog>
+  <AlertDialog :open="splitAlertOpen" @update:open="splitAlertOpen = $event">
+    <AlertDialogContent>
+      <AlertDialogHeader>
+        <AlertDialogTitle>{{ t('conversation.splitMessage') }}</AlertDialogTitle>
+        <AlertDialogDescription>
+          {{ t('conversation.splitConfirmation') }}
+        </AlertDialogDescription>
+      </AlertDialogHeader>
+      <AlertDialogFooter>
+        <AlertDialogCancel>{{ t('globals.messages.cancel') }}</AlertDialogCancel>
+        <AlertDialogAction :disabled="splitting" @click="splitOff">{{ t('conversation.splitMessage') }}</AlertDialogAction>
+      </AlertDialogFooter>
+    </AlertDialogContent>
+  </AlertDialog>
 </template>
 
 <script setup>
@@ -279,7 +302,8 @@ import {
   CircleAlert,
   Maximize2,
   Trash2,
-  MoreHorizontal
+  MoreHorizontal,
+  Split
 } from 'lucide-vue-next'
 import {
   DropdownMenu,
@@ -312,6 +336,11 @@ import api from '@main/api'
 import { containsQuoteMarkers } from '@shared-ui/utils/quotedContent.js'
 import { getMessageDeliveryStatus } from './messageDeliveryStatus.js'
 import { delayedLoading } from '@main/utils/delayed-loading'
+import { useRoute, useRouter } from 'vue-router'
+import { useEmitter } from '@main/composables/useEmitter'
+import { EMITTER_EVENTS } from '@main/constants/emitterEvents.js'
+import { handleHTTPError } from '@shared-ui/utils/http.js'
+import { permissions as perms } from '@main/constants/permissions.js'
 
 const extendedCssProperties = [...allowedCssProperties, 'transform', 'transform-origin']
 // The sanitizer has no strikethrough tag, so these are rewritten to a styled span it keeps.
@@ -362,6 +391,33 @@ const { t } = useI18n()
 const userStore = useUserStore()
 
 const alertOpen = ref(false)
+const splitAlertOpen = ref(false)
+const splitting = ref(false)
+const route = useRoute()
+const router = useRouter()
+const emitter = useEmitter()
+
+// Moves this message into a new conversation and opens it.
+const splitOff = async () => {
+  const conversationUUID = convStore.current?.uuid
+  if (!conversationUUID || splitting.value) return
+  splitting.value = true
+  try {
+    const resp = await api.splitMessage(conversationUUID, props.message.uuid)
+    const newUUID = resp.data.data.uuid
+    convStore.forgetConversation(conversationUUID)
+    emitter.emit(EMITTER_EVENTS.SHOW_TOAST, { description: t('conversation.splitSuccess') })
+    router.push({ name: route.name, params: { ...route.params, uuid: newUUID } })
+  } catch (error) {
+    emitter.emit(EMITTER_EVENTS.SHOW_TOAST, {
+      variant: 'destructive',
+      description: handleHTTPError(error).message
+    })
+  } finally {
+    splitting.value = false
+    splitAlertOpen.value = false
+  }
+}
 
 const deleteNote = () => {
   const conversationUUID = convStore.current?.uuid
@@ -453,6 +509,14 @@ const canDeleteNote = computed(
     isPrivateMessage.value &&
     !isDeleted.value &&
     (props.message.sender_id === userStore.userID || userStore.hasAdminRole)
+)
+const canSplit = computed(
+  () =>
+    props.message.type !== 'activity' &&
+    !props.message.private &&
+    !isDeleted.value &&
+    convStore.current?.inbox_channel === 'email' &&
+    userStore.can(perms.CONVERSATIONS_WRITE)
 )
 const deliveryStatus = computed(() =>
   getMessageDeliveryStatus(props.message, props.direction, convStore.current)
