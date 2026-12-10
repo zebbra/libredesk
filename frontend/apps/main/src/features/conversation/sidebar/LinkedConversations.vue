@@ -11,29 +11,57 @@
         <span class="sidebar-label block">{{ linkLabel(link) }} · #{{ link.reference_number }} · {{ link.status }}</span>
         <span class="sidebar-value font-medium truncate block" :title="link.subject">{{ link.subject }}</span>
       </router-link>
+      <Button
+        v-if="link.link_type === 'related' && canWrite"
+        variant="ghost"
+        class="w-8 h-8 p-0 text-muted-foreground shrink-0"
+        :aria-label="t('conversation.links.remove')"
+        :title="t('conversation.links.remove')"
+        @click="unlink(link)"
+      >
+        <X class="w-4 h-4" />
+      </Button>
     </div>
+    <form v-if="canWrite" class="flex gap-2" @submit.prevent="link">
+      <Input v-model="target" :placeholder="t('conversation.links.addPlaceholder')" class="h-8" />
+      <Button type="submit" size="sm" variant="outline" :disabled="!target.trim() || saving">
+        {{ t('conversation.links.add') }}
+      </Button>
+    </form>
   </div>
 </template>
 
 <script setup>
-import { ref, watch } from 'vue'
+import { ref, computed, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
+import { X } from 'lucide-vue-next'
+import { Button } from '@shared-ui/components/ui/button'
+import { Input } from '@shared-ui/components/ui/input'
 import { handleHTTPError } from '@shared-ui/utils/http.js'
 import api from '@main/api'
 import { useConversationStore } from '@main/stores/conversation'
+import { useUserStore } from '@main/stores/user'
 import { useEmitter } from '@main/composables/useEmitter'
 import { EMITTER_EVENTS } from '@main/constants/emitterEvents.js'
+import { permissions as perms } from '@main/constants/permissions.js'
 
 const { t } = useI18n()
 const conversationStore = useConversationStore()
+const userStore = useUserStore()
 const emitter = useEmitter()
 
 const links = ref([])
 const loading = ref(false)
+const saving = ref(false)
+const target = ref('')
+const canWrite = computed(() => userStore.can(perms.CONVERSATIONS_WRITE))
 
 const linkLabel = (link) => {
   if (link.link_type === 'merged') {
     return link.outgoing ? t('conversation.links.mergedInto') : t('conversation.links.mergedFrom')
+  }
+  if (link.link_type === 'split') {
+    return link.outgoing ? t('conversation.links.splitFrom') : t('conversation.links.splitTo')
   }
   return t('conversation.links.related')
 }
@@ -54,6 +82,32 @@ const fetchLinks = async (uuid) => {
     toastError(error)
   } finally {
     loading.value = false
+  }
+}
+
+const link = async () => {
+  const uuid = conversationStore.current?.uuid
+  if (!uuid || !target.value.trim()) return
+  saving.value = true
+  try {
+    await api.linkConversation(uuid, target.value.trim())
+    target.value = ''
+    await fetchLinks(uuid)
+  } catch (error) {
+    toastError(error)
+  } finally {
+    saving.value = false
+  }
+}
+
+const unlink = async (l) => {
+  const uuid = conversationStore.current?.uuid
+  if (!uuid) return
+  try {
+    await api.unlinkConversation(uuid, l.uuid)
+    await fetchLinks(uuid)
+  } catch (error) {
+    toastError(error)
   }
 }
 

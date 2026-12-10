@@ -61,6 +61,10 @@ var (
 	ActivityCSATNotSent         = "csat_not_sent"
 	ActivityMergedInto          = "merged_into"
 	ActivityMergedFrom          = "merged_from"
+	ActivitySplitTo             = "split_to"
+	ActivitySplitFrom           = "split_from"
+	ActivityLinked              = "linked"
+	ActivityUnlinked            = "unlinked"
 
 	LinkTypeMerged  = "merged"
 	LinkTypeSplit   = "split"

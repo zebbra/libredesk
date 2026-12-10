@@ -82,7 +82,10 @@ func initHandlers(g *fastglue.Fastglue, hub *ws.Hub) {
 	g.DELETE("/api/v1/conversations/{cuuid}/messages/{uuid}", perm(handleDeleteMessage, "messages:write_private"))
 	g.POST("/api/v1/conversations", perm(handleCreateConversation, "conversations:write"))
 	g.POST("/api/v1/conversations/{uuid}/merge", perm(handleMergeConversation, "conversations:write"))
+	g.POST("/api/v1/conversations/{cuuid}/messages/{uuid}/split", perm(handleSplitMessage, "conversations:write"))
 	g.GET("/api/v1/conversations/{uuid}/links", perm(handleGetConversationLinks, "conversations:read"))
+	g.POST("/api/v1/conversations/{uuid}/links", perm(handleLinkConversation, "conversations:write"))
+	g.DELETE("/api/v1/conversations/{uuid}/links/{other}", perm(handleUnlinkConversation, "conversations:write"))
 	g.PUT("/api/v1/conversations/{uuid}/custom-attributes", auth(handleUpdateConversationCustomAttributes))
 	g.PUT("/api/v1/conversations/{uuid}/contacts/custom-attributes", auth(handleUpdateContactCustomAttributes))
 	// Draft endpoints

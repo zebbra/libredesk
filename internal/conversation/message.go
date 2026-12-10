@@ -974,6 +974,14 @@ func (m *Manager) getMessageActivityContent(activityType, newValue, actorName st
 		content = fmt.Sprintf("%s merged this conversation into #%s", actorName, newValue)
 	case models.ActivityMergedFrom:
 		content = fmt.Sprintf("%s merged #%s into this conversation", actorName, newValue)
+	case models.ActivitySplitTo:
+		content = fmt.Sprintf("%s split a message off into #%s", actorName, newValue)
+	case models.ActivitySplitFrom:
+		content = fmt.Sprintf("%s split this conversation off from #%s", actorName, newValue)
+	case models.ActivityLinked:
+		content = fmt.Sprintf("%s linked #%s as related", actorName, newValue)
+	case models.ActivityUnlinked:
+		content = fmt.Sprintf("%s removed the link to #%s", actorName, newValue)
 	default:
 		return "", fmt.Errorf("invalid activity type %s", activityType)
 	}
