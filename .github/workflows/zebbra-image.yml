@@ -9,7 +9,7 @@
 # Needs repository secrets QUAY_USERNAME / QUAY_PASSWORD (a quay robot account with write access to
 # quay.io/zebbra/libredesk). The zebbra org secrets of the same name are limited to private repositories, and this
 # fork is public. Without the secrets the image is built and tested but not pushed.
-name: Zebbra image
+name: zebbra image
 
 on:
   push:
