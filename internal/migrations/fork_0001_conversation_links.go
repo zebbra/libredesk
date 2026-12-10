@@ -6,8 +6,9 @@ import (
 	"github.com/knadh/stuffbin"
 )
 
-// V2_10_0_RC4 adds conversation links for merged, split and related conversations.
-func V2_10_0_RC4(db *sqlx.DB, fs stuffbin.FileSystem, ko *koanf.Koanf) error {
+// Fork0001ConversationLinks adds conversation links for merged, split and related conversations.
+// It is a fork migration (cmd/upgrade_fork.go). schema.sql creates the same table, so it must stay idempotent.
+func Fork0001ConversationLinks(db *sqlx.DB, fs stuffbin.FileSystem, ko *koanf.Koanf) error {
 	_, err := db.Exec(`
 		CREATE TABLE IF NOT EXISTS conversation_links (
 			id BIGSERIAL PRIMARY KEY,
