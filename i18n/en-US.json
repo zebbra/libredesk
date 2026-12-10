@@ -787,6 +787,8 @@
   "conversation.links.splitFrom": "Split off from",
   "conversation.links.splitTo": "Split off into",
   "conversation.links.related": "Related",
+  "conversation.logWithoutSending": "Log only, don't send",
+  "conversation.logAction": "Create",
   "conversation.deletePrivateNoteConfirmation": "This permanently deletes the note. It can't be recovered.",
   "conversation.downloadTranscript": "Download transcript",
   "conversation.error.agentAwayReassigning": "This agent is away and not taking conversations. Assign it to another agent.",
