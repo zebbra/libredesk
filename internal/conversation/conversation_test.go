@@ -458,7 +458,8 @@ func TestConversationListPaginationBeforeDetails(t *testing.T) {
 			assigned = other
 		}
 		assignedTeam := 0
-		if n%4 == 2 {
+		// n%4 == 2: team only. n%8 == 0: team and agent, only in the team's "all" list.
+		if n%4 == 2 || n%8 == 0 {
 			assignedTeam = team
 		}
 		var conversationID, appliedID, messageID int
@@ -524,6 +525,8 @@ func TestConversationListPaginationBeforeDetails(t *testing.T) {
 		{"assigned no filters", models.AssignedConversations, "desc", "", "", 1, 18, []string{"72", "68"}},
 		{"assigned no matches", models.AssignedConversations, "desc", "", `[{"model":"users","field":"email","operator":"equals","value":"missing@example.com"}]`, 1, 0, nil},
 		{"team", models.TeamUnassignedConversations, "desc", "", closedFilter, 1, 16, []string{"62", "58"}},
+		{"team all", models.TeamAllConversations, "desc", "", closedFilter, 1, 24, []string{"64", "62"}},
+		{"team all second page", models.TeamAllConversations, "desc", "", closedFilter, 2, 24, []string{"58", "56"}},
 		{"unassigned", models.UnassignedConversations, "desc", "", closedFilter, 1, 16, []string{"63", "59"}},
 		{"mentioned", models.MentionedConversations, "desc", "", closedFilter, 1, 16, []string{"64", "60"}},
 		{"mentioned open direct and team", models.MentionedConversations, "desc", "", openFilter, 1, 3, []string{"72", "68"}},
@@ -644,8 +647,11 @@ func TestConversationListPaginationBeforeDetails(t *testing.T) {
 				if node.Subplan == "CTE matching" {
 					materialized = true
 					want := 16
-					if listType == models.AllConversations {
+					switch listType {
+					case models.AllConversations:
 						want = 64
+					case models.TeamAllConversations:
+						want = 24
 					}
 					if node.Rows != want || node.Loops != 1 {
 						t.Fatalf("filtered %d rows %d times, want %d rows once", node.Rows, node.Loops, want)

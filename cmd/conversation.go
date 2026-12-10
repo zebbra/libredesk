@@ -320,6 +320,18 @@ func handleGetViewCount(r *fastglue.Request) error {
 
 // handleGetTeamUnassignedConversations returns conversations assigned to a team but not to any user.
 func handleGetTeamUnassignedConversations(r *fastglue.Request) error {
+	app := r.Context.(*App)
+	return handleGetTeamConversations(r, app.conversation.GetTeamUnassignedConversationsList)
+}
+
+// handleGetTeamAllConversations returns all conversations assigned to a team, with or without a user assignee.
+func handleGetTeamAllConversations(r *fastglue.Request) error {
+	app := r.Context.(*App)
+	return handleGetTeamConversations(r, app.conversation.GetTeamAllConversationsList)
+}
+
+// handleGetTeamConversations lists a team's conversations with getList, for members of that team only.
+func handleGetTeamConversations(r *fastglue.Request, getList func(viewingUserID, teamID int, order, orderBy, filters string, page, pageSize int) ([]cmodels.ConversationListItem, error)) error {
 	var (
 		app       = r.Context.(*App)
 		auser     = r.RequestCtx.UserValue("user").(amodels.User)
@@ -345,7 +357,7 @@ func handleGetTeamUnassignedConversations(r *fastglue.Request) error {
 		return sendErrorEnvelope(r, envelope.NewError(envelope.PermissionError, app.i18n.T("conversation.notMemberOfTeam"), nil))
 	}
 
-	conversations, err := app.conversation.GetTeamUnassignedConversationsList(auser.ID, teamID, order, orderBy, filters, page, pageSize)
+	conversations, err := getList(auser.ID, teamID, order, orderBy, filters, page, pageSize)
 	if err != nil {
 		return sendErrorEnvelope(r, err)
 	}

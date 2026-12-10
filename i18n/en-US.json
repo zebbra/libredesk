@@ -830,6 +830,8 @@
   "conversation.summarizeAdded": "Summary added to the conversation as a private note.",
   "conversation.summarizing": "Summarizing conversation with AI. This may take a few seconds.",
   "conversation.teamAssigned": "Team assigned",
+  "conversation.teamListScope.all": "All",
+  "conversation.teamListScope.unassigned": "Unassigned",
   "conversation.tryAdjustingFilters": "Try adjusting filters",
   "conversation.viewPermissionDenied": "You do not have access to this view",
   "conversation.whatsapp.csatMessage": "Your conversation has been resolved. How did we do? Rate your experience: {link}",
