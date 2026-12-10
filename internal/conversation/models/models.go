@@ -59,6 +59,12 @@ var (
 	ActivitySLASet              = "sla_set"
 	ActivityParticipantAdded    = "participant_added"
 	ActivityCSATNotSent         = "csat_not_sent"
+	ActivityMergedInto          = "merged_into"
+	ActivityMergedFrom          = "merged_from"
+
+	LinkTypeMerged  = "merged"
+	LinkTypeSplit   = "split"
+	LinkTypeRelated = "related"
 
 	ContentTypeText = "text"
 	ContentTypeHTML = "html"
@@ -675,4 +681,15 @@ func metaString(meta json.RawMessage, key string) string {
 	}
 	value, _ := values[key].(string)
 	return value
+}
+
+// ConversationLink is a conversation linked to another by a merge, a split or by hand.
+type ConversationLink struct {
+	LinkType        string    `db:"link_type" json:"link_type"`
+	CreatedAt       time.Time `db:"created_at" json:"created_at"`
+	Outgoing        bool      `db:"outgoing" json:"outgoing"`
+	UUID            string    `db:"uuid" json:"uuid"`
+	ReferenceNumber string    `db:"reference_number" json:"reference_number"`
+	Subject         string    `db:"subject" json:"subject"`
+	Status          string    `db:"status" json:"status"`
 }

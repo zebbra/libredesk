@@ -349,6 +349,20 @@ CREATE INDEX index_conversation_messages_on_status ON conversation_messages (sta
 CREATE INDEX index_conversation_messages_on_conversation_id_and_created_at ON conversation_messages (conversation_id, created_at);
 CREATE INDEX index_conversation_messages_on_sender_id_and_created_at ON conversation_messages (sender_id, created_at);
 
+DROP TABLE IF EXISTS conversation_links CASCADE;
+CREATE TABLE conversation_links (
+	id BIGSERIAL PRIMARY KEY,
+	created_at TIMESTAMPTZ DEFAULT NOW(),
+	conversation_id BIGINT REFERENCES conversations(id) ON DELETE CASCADE ON UPDATE CASCADE NOT NULL,
+	linked_conversation_id BIGINT REFERENCES conversations(id) ON DELETE CASCADE ON UPDATE CASCADE NOT NULL,
+	link_type TEXT NOT NULL,
+	created_by BIGINT REFERENCES users(id) ON DELETE SET NULL ON UPDATE CASCADE,
+	CONSTRAINT constraint_conversation_links_on_link_type CHECK (link_type IN ('merged', 'split', 'related')),
+	CONSTRAINT constraint_conversation_links_not_self CHECK (conversation_id <> linked_conversation_id)
+);
+CREATE UNIQUE INDEX index_unique_conversation_links_on_pair ON conversation_links (LEAST(conversation_id, linked_conversation_id), GREATEST(conversation_id, linked_conversation_id));
+CREATE INDEX index_conversation_links_on_linked_conversation_id ON conversation_links (linked_conversation_id);
+
 DROP TABLE IF EXISTS automation_rules CASCADE;
 CREATE TABLE automation_rules (
     id SERIAL PRIMARY KEY,
