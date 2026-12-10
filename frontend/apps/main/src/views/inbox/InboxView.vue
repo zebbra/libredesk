@@ -25,7 +25,7 @@ const storeHasCurrentList = () => {
   if (!c.initialized) return false
   if (viewID.value) return c.listType === CONVERSATION_LIST_TYPE.VIEW && String(c.viewID) === String(viewID.value)
   if (type.value) return c.listType === type.value
-  if (teamID.value) return c.listType === CONVERSATION_LIST_TYPE.TEAM_UNASSIGNED && String(c.teamID) === String(teamID.value)
+  if (teamID.value) return c.listType === conversationStore.teamListType && String(c.teamID) === String(teamID.value)
   return false
 }
 
@@ -54,7 +54,7 @@ const fetchForCurrentRoute = () => {
   if (type.value) {
     conversationStore.fetchConversationsList(true, type.value)
   } else {
-    conversationStore.fetchConversationsList(true, CONVERSATION_LIST_TYPE.TEAM_UNASSIGNED, teamID.value)
+    conversationStore.fetchConversationsList(true, conversationStore.teamListType, teamID.value)
   }
 }
 

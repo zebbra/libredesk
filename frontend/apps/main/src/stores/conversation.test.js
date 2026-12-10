@@ -11,7 +11,8 @@ import { WebSocketClient } from '@main/websocket'
 const { api, route } = vi.hoisted(() => ({ route: { value: { params: { uuid: 'conversation-a' } } }, api: {
   getConversationMessage: vi.fn(), getConversationMessages: vi.fn(), updateAssigneeLastSeen: vi.fn(),
   markConversationAsUnread: vi.fn(), getConversation: vi.fn(), getAllConversations: vi.fn(), getUsersCompact: vi.fn(),
-  updateConversationStatus: vi.fn(), updateAssignee: vi.fn(), removeAssignee: vi.fn(), getSidebarCounts: vi.fn(), deleteMessage: vi.fn()
+  updateConversationStatus: vi.fn(), updateAssignee: vi.fn(), removeAssignee: vi.fn(), getSidebarCounts: vi.fn(), deleteMessage: vi.fn(),
+  getTeamUnassignedConversations: vi.fn(), getTeamAllConversations: vi.fn()
 } }))
 vi.mock('@main/api', () => ({ default: api }))
 vi.mock('vue-router', () => ({ useRouter: () => ({ currentRoute: route }) }))
@@ -946,5 +947,49 @@ describe('conversation read state', () => {
     await store.fetchMessages('conversation-a')
     expect(api.getConversationMessages).toHaveBeenCalledWith('conversation-a', { page: 1, page_size: 30 })
     expect(store.conversationMessages.map(message => message.uuid)).toEqual([oldMessage.uuid, reply.uuid])
+  })
+})
+
+describe('team inbox scope', () => {
+  const page = results => ({ data: { data: { results, page: 1, total_pages: 1, total: results.length } } })
+  const queued = { uuid: 'queued', status: 'Open', assigned_team_id: 5, assigned_user_id: null }
+  const taken = { uuid: 'taken', status: 'Open', assigned_team_id: 5, assigned_user_id: 9 }
+
+  beforeEach(() => localStorage.clear())
+
+  it('shows the unassigned queue by default and switches to all conversations of the team', async () => {
+    const store = useConversationStore()
+    store.setListStatus('', false)
+    api.getTeamUnassignedConversations.mockResolvedValueOnce(page([queued]))
+    api.getTeamAllConversations.mockResolvedValueOnce(page([queued, taken]))
+
+    expect(store.teamListType).toBe('team_unassigned')
+    await store.fetchConversationsList(false, store.teamListType, '5')
+    expect(api.getTeamUnassignedConversations).toHaveBeenCalledWith('5', expect.any(Object))
+
+    store.setTeamListScope('all')
+    await vi.waitFor(() => expect(store.conversationsList.map(c => c.uuid).sort()).toEqual(['queued', 'taken']))
+    expect(api.getTeamAllConversations).toHaveBeenCalledWith('5', expect.any(Object))
+    expect(store.conversations.listType).toBe('team_all')
+    expect(store.teamListType).toBe('team_all')
+  })
+
+  it('remembers the scope without fetching outside a team inbox', () => {
+    const store = useConversationStore()
+    store.setTeamListScope('all')
+    expect(store.teamListType).toBe('team_all')
+    expect(api.getTeamAllConversations).not.toHaveBeenCalled()
+  })
+
+  it('keeps assigned conversations of the team only in the all list', async () => {
+    const store = useConversationStore()
+    store.setListStatus('', false)
+    api.getTeamUnassignedConversations.mockResolvedValueOnce(page([queued, taken]))
+    await store.fetchConversationsList(false, 'team_unassigned', '5')
+    expect(store.conversationsList.map(c => c.uuid)).toEqual(['queued'])
+
+    api.getTeamAllConversations.mockResolvedValueOnce(page([queued, taken, { ...taken, uuid: 'other-team', assigned_team_id: 6 }]))
+    await store.fetchConversationsList(false, 'team_all', '5')
+    expect(store.conversationsList.map(c => c.uuid).sort()).toEqual(['queued', 'taken'])
   })
 })

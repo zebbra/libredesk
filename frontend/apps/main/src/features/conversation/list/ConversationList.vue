@@ -11,31 +11,51 @@
 
     <!-- Filters (hidden when bulk selecting) -->
     <div v-else class="flex shrink-0 items-center justify-between gap-2 border-b border-border p-2">
-      <!-- Status dropdown-menu, hidden when a view is selected as views are pre-filtered -->
-      <DropdownMenu v-if="!route.params.viewID">
-        <DropdownMenuTrigger asChild>
-          <Button type="button" variant="ghost" size="sm" :class="FILTER_TRIGGER_CLASS">
-            <div class="min-w-0 truncate">
-              <span class="mr-1 tabular-nums">{{ conversationStore.conversations.total }}</span>
-              <span>{{ conversationStore.getListStatus }}</span>
-            </div>
-            <ChevronDown class="size-3.5 shrink-0 opacity-50" aria-hidden="true" />
+      <div class="flex min-w-0 items-center gap-1">
+        <!-- Status dropdown-menu, hidden when a view is selected as views are pre-filtered -->
+        <DropdownMenu v-if="!route.params.viewID">
+          <DropdownMenuTrigger asChild>
+            <Button type="button" variant="ghost" size="sm" :class="FILTER_TRIGGER_CLASS">
+              <div class="min-w-0 truncate">
+                <span class="mr-1 tabular-nums">{{ conversationStore.conversations.total }}</span>
+                <span>{{ conversationStore.getListStatus }}</span>
+              </div>
+              <ChevronDown class="size-3.5 shrink-0 opacity-50" aria-hidden="true" />
+            </Button>
+          </DropdownMenuTrigger>
+          <DropdownMenuContent>
+            <DropdownMenuItem
+              v-for="status in conversationStore.statusOptions"
+              :key="status.value"
+              @click="handleStatusChange(status)"
+            >
+              {{ status.label }}
+            </DropdownMenuItem>
+          </DropdownMenuContent>
+        </DropdownMenu>
+        <div v-else>
+          <Button type="button" variant="ghost" size="sm" class="text-xs">
+            <span class="tabular-nums">{{ conversationStore.conversations.total }}</span>
           </Button>
-        </DropdownMenuTrigger>
-        <DropdownMenuContent>
-          <DropdownMenuItem
-            v-for="status in conversationStore.statusOptions"
-            :key="status.value"
-            @click="handleStatusChange(status)"
-          >
-            {{ status.label }}
-          </DropdownMenuItem>
-        </DropdownMenuContent>
-      </DropdownMenu>
-      <div v-else>
-        <Button type="button" variant="ghost" size="sm" class="text-xs">
-          <span class="tabular-nums">{{ conversationStore.conversations.total }}</span>
-        </Button>
+        </div>
+
+        <!-- Team scope dropdown-menu: a team's unassigned conversations (its queue) or all of them -->
+        <DropdownMenu v-if="showTeamListScope">
+          <DropdownMenuTrigger asChild>
+            <Button type="button" variant="ghost" size="sm" :class="FILTER_TRIGGER_CLASS">
+              <span class="truncate">{{ teamListScopeLabel }}</span>
+              <ChevronDown class="size-3.5 shrink-0 opacity-50" aria-hidden="true" />
+            </Button>
+          </DropdownMenuTrigger>
+          <DropdownMenuContent>
+            <DropdownMenuItem @click="conversationStore.setTeamListScope('unassigned')">
+              {{ t('conversation.teamListScope.unassigned') }}
+            </DropdownMenuItem>
+            <DropdownMenuItem @click="conversationStore.setTeamListScope('all')">
+              {{ t('conversation.teamListScope.all') }}
+            </DropdownMenuItem>
+          </DropdownMenuContent>
+        </DropdownMenu>
       </div>
 
       <!-- Sort dropdown-menu -->
@@ -166,6 +186,7 @@ import {
 } from '@shared-ui/components/ui/dropdown-menu'
 import { SidebarTrigger } from '@shared-ui/components/ui/sidebar'
 import { useConversationStore } from '@/stores/conversation'
+import { CONVERSATION_LIST_TYPE } from '@/constants/conversation'
 import { useTeamStore } from '@/stores/team'
 import { useBulkActionPermissions } from '@/composables/useBulkActionPermissions'
 import EmptyList from '@/features/conversation/list/ConversationEmptyList.vue'
@@ -188,6 +209,15 @@ watch(
 )
 
 const hasSelection = computed(() => conversationStore.selectedCount > 0)
+
+const showTeamListScope = computed(
+  () => !!route.params.teamID && conversationStore.canChooseTeamListScope
+)
+const teamListScopeLabel = computed(() =>
+  conversationStore.teamListType === CONVERSATION_LIST_TYPE.TEAM_ALL
+    ? t('conversation.teamListScope.all')
+    : t('conversation.teamListScope.unassigned')
+)
 
 const title = computed(() => {
   const typeKey = route.meta?.typeKey?.(route)

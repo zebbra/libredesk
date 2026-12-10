@@ -15,6 +15,7 @@ import { getI18n } from '@main/i18n'
 import { CONVERSATION_LIST_TYPE, CONVERSATION_DEFAULT_STATUSES, TAG_ACTION } from '@/constants/conversation'
 import { useThrottleFn, useStorage } from '@vueuse/core'
 import { useUserStore } from '@/stores/user'
+import { permissions } from '@/constants/permissions'
 import { useUsersStore } from '@/stores/users'
 import { useNotificationStore } from '@/stores/notification'
 import { delayedLoading } from '@/utils/delayed-loading'
@@ -216,6 +217,8 @@ export const useConversationStore = defineStore('conversation', () => {
 
   const persistedListStatus = useStorage('conversationListStatus', CONVERSATION_DEFAULT_STATUSES.OPEN)
   const persistedListSortField = useStorage('conversationListSortField', 'newest')
+  // Team inboxes list the team's unassigned conversations, or all of them with conversations:read_team_all.
+  const persistedTeamListScope = useStorage('conversationTeamListScope', 'unassigned')
   if (!sortFieldMap[persistedListSortField.value]) {
     persistedListSortField.value = 'newest'
   }
@@ -298,6 +301,30 @@ export const useConversationStore = defineStore('conversation', () => {
     return conversations.status
   })
 
+  // Whether the user can choose between a team's unassigned and all conversations.
+  const canChooseTeamListScope = computed(() =>
+    userStore.can(permissions.CONVERSATIONS_READ_TEAM_ALL) && userStore.can(permissions.CONVERSATIONS_READ_TEAM_INBOX)
+  )
+
+  // The list type a team inbox shows: the remembered choice, or the only one the user's permissions allow.
+  const teamListType = computed(() => {
+    if (!userStore.can(permissions.CONVERSATIONS_READ_TEAM_ALL)) return CONVERSATION_LIST_TYPE.TEAM_UNASSIGNED
+    if (!userStore.can(permissions.CONVERSATIONS_READ_TEAM_INBOX)) return CONVERSATION_LIST_TYPE.TEAM_ALL
+    return persistedTeamListScope.value === 'all' ? CONVERSATION_LIST_TYPE.TEAM_ALL : CONVERSATION_LIST_TYPE.TEAM_UNASSIGNED
+  })
+
+  // setTeamListScope switches a team inbox between 'unassigned' and 'all' and reloads it if one is shown.
+  function setTeamListScope (scope) {
+    persistedTeamListScope.value = scope === 'all' ? 'all' : 'unassigned'
+    const listType = teamListType.value
+    if (!isTeamListType(conversations.listType) || conversations.listType === listType) return
+    fetchConversationsList(true, listType, conversations.teamID)
+  }
+
+  function isTeamListType (listType) {
+    return listType === CONVERSATION_LIST_TYPE.TEAM_UNASSIGNED || listType === CONVERSATION_LIST_TYPE.TEAM_ALL
+  }
+
   function setListSortField (field) {
     if (conversations.sortField === field) return
     conversations.sortField = field
@@ -357,6 +384,8 @@ export const useConversationStore = defineStore('conversation', () => {
         return !conv.assigned_user_id && !conv.assigned_team_id
       case CONVERSATION_LIST_TYPE.TEAM_UNASSIGNED:
         return Number(conv.assigned_team_id) === Number(conversations.teamID) && !conv.assigned_user_id
+      case CONVERSATION_LIST_TYPE.TEAM_ALL:
+        return Number(conv.assigned_team_id) === Number(conversations.teamID)
       default:
         return null
     }
@@ -784,6 +813,14 @@ export const useConversationStore = defineStore('conversation', () => {
         })
       case CONVERSATION_LIST_TYPE.TEAM_UNASSIGNED:
         return await api.getTeamUnassignedConversations(teamID, {
+          page: page,
+          page_size: CONV_LIST_PAGE_SIZE,
+          order_by: sortFieldMap[conversations.sortField].model + "." + sortFieldMap[conversations.sortField].field,
+          order: sortFieldMap[conversations.sortField].order,
+          filters
+        })
+      case CONVERSATION_LIST_TYPE.TEAM_ALL:
+        return await api.getTeamAllConversations(teamID, {
           page: page,
           page_size: CONV_LIST_PAGE_SIZE,
           order_by: sortFieldMap[conversations.sortField].model + "." + sortFieldMap[conversations.sortField].field,
@@ -1395,6 +1432,9 @@ export const useConversationStore = defineStore('conversation', () => {
     fetchPriorities,
     setListSortField,
     setListStatus,
+    canChooseTeamListScope,
+    teamListType,
+    setTeamListScope,
     removeMacroAction,
     getMacro,
     setMacro,

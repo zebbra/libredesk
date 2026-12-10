@@ -2,6 +2,7 @@ export const CONVERSATION_LIST_TYPE = {
   ASSIGNED: 'assigned',
   UNASSIGNED: 'unassigned',
   TEAM_UNASSIGNED: 'team_unassigned',
+  TEAM_ALL: 'team_all',
   VIEW: 'view',
   ALL: 'all',
   MENTIONED: 'mentioned'
