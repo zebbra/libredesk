@@ -78,6 +78,9 @@ func upgrade(db *sqlx.DB, fs stuffbin.FileSystem, prompt bool) {
 
 	// No migrations to run.
 	if len(toRun) == 0 {
+		if err := runForkMigrations(db, fs, forkMigList); err != nil {
+			log.Fatalf("error running fork migrations: %v", err)
+		}
 		log.Printf("no upgrades to run. Database is up to date.")
 		return
 	}
@@ -97,6 +100,10 @@ func upgrade(db *sqlx.DB, fs stuffbin.FileSystem, prompt bool) {
 			}
 			log.Fatalf("error recording migration version %s: %v", m.version, err)
 		}
+	}
+
+	if err := runForkMigrations(db, fs, forkMigList); err != nil {
+		log.Fatalf("error running fork migrations: %v", err)
 	}
 
 	log.Printf("upgrade complete")
@@ -157,6 +164,7 @@ func checkPendingUpgrade(db *sqlx.DB) {
 
 	// No migrations to run.
 	if len(toRun) == 0 {
+		checkPendingForkMigrations(db)
 		return
 	}
 

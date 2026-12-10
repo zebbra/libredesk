@@ -1418,3 +1418,84 @@ WHERE id = $1;
 
 -- name: assign-proactive-team
 UPDATE conversations SET assigned_team_id = NULLIF($2, 0) WHERE id = $1;
+
+-- name: move-conversation-messages
+-- $1 = from conversation id, $2 = to conversation id, $3 = message ids to move, empty moves all.
+WITH moved AS (
+    UPDATE conversation_messages SET conversation_id = $2, updated_at = NOW()
+    WHERE conversation_id = $1
+      AND (cardinality($3::bigint[]) = 0 OR id = ANY($3::bigint[]))
+    RETURNING id
+), moved_mentions AS (
+    UPDATE conversation_mentions SET conversation_id = $2
+    WHERE message_id IN (SELECT id FROM moved)
+    RETURNING 1
+), moved_notifications AS (
+    UPDATE user_notifications SET conversation_id = $2
+    WHERE message_id IN (SELECT id FROM moved)
+    RETURNING 1
+)
+SELECT COUNT(*) FROM moved;
+
+-- name: copy-conversation-participants
+INSERT INTO conversation_participants (user_id, conversation_id)
+SELECT user_id, $2 FROM conversation_participants WHERE conversation_id = $1
+ON CONFLICT DO NOTHING;
+
+-- name: copy-conversation-tags
+INSERT INTO conversation_tags (tag_id, conversation_id)
+SELECT tag_id, $2 FROM conversation_tags WHERE conversation_id = $1
+ON CONFLICT DO NOTHING;
+
+-- name: refresh-conversation-last-message
+-- Recomputes the last message and last interaction after messages moved in or out.
+WITH last_msg AS (
+    SELECT text_content, sender_type, sender_id, created_at
+    FROM conversation_messages
+    WHERE conversation_id = $1
+    ORDER BY created_at DESC, id DESC
+    LIMIT 1
+), last_public AS (
+    SELECT text_content, sender_type, sender_id, created_at
+    FROM conversation_messages
+    WHERE conversation_id = $1 AND type != 'activity' AND private = false
+    ORDER BY created_at DESC, id DESC
+    LIMIT 1
+)
+UPDATE conversations SET
+    last_message = (SELECT text_content FROM last_msg),
+    last_message_sender = (SELECT sender_type FROM last_msg),
+    last_message_sender_id = (SELECT sender_id FROM last_msg),
+    last_message_at = (SELECT created_at FROM last_msg),
+    last_interaction = (SELECT text_content FROM last_public),
+    last_interaction_sender = (SELECT sender_type FROM last_public),
+    last_interaction_sender_id = (SELECT sender_id FROM last_public),
+    last_interaction_at = (SELECT created_at FROM last_public),
+    updated_at = NOW()
+WHERE id = $1;
+
+-- name: insert-conversation-link
+INSERT INTO conversation_links (conversation_id, linked_conversation_id, link_type, created_by)
+VALUES ($1, $2, $3, NULLIF($4, 0))
+ON CONFLICT DO NOTHING;
+
+-- name: get-conversation-links
+-- Links are stored once and read from both ends; outgoing is true when $1 is the link's conversation_id.
+SELECT
+    l.link_type,
+    l.created_at,
+    (l.conversation_id = $1) AS outgoing,
+    c.uuid,
+    c.reference_number,
+    COALESCE(c.subject, '') AS subject,
+    COALESCE(s.name, '') AS status
+FROM conversation_links l
+JOIN conversations c ON c.id = CASE WHEN l.conversation_id = $1 THEN l.linked_conversation_id ELSE l.conversation_id END
+LEFT JOIN conversation_statuses s ON s.id = c.status_id
+WHERE l.conversation_id = $1 OR l.linked_conversation_id = $1
+ORDER BY l.created_at DESC;
+
+-- name: delete-conversation-link
+DELETE FROM conversation_links
+WHERE (conversation_id = $1 AND linked_conversation_id = $2)
+   OR (conversation_id = $2 AND linked_conversation_id = $1);

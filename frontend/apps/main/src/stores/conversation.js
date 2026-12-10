@@ -696,6 +696,14 @@ export const useConversationStore = defineStore('conversation', () => {
     }
   }
 
+  // Drops cached messages and data of a conversation whose messages moved by a merge or split.
+  function forgetConversation (uuid) {
+    messages.data.purgeConversation(uuid)
+    conversationDataCache.delete(uuid)
+    staleConversationUUIDs.delete(uuid)
+    incrementMessageVersion()
+  }
+
   function fetchNextConversations () {
     if (conversations.fetching || !conversations.hasMore) return
     fetchConversationsList(false, conversations.listType, conversations.teamID, conversations.listFilters, conversations.viewID, conversations.page + 1)
@@ -1420,6 +1428,7 @@ export const useConversationStore = defineStore('conversation', () => {
     removeDraft,
     hasDraft,
     deleteMessage,
+    forgetConversation,
     conversationHasDraft,
     conversationDraftPreview,
     getMediaPreview,
