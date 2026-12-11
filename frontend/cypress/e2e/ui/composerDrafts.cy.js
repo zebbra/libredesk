@@ -22,6 +22,7 @@ const visitDraft = (channel = 'email', draft = emailDraft, path = '/inboxes/assi
   cy.visit(path, { onBeforeLoad(win) {
     win.localStorage.removeItem('newConversationDraftEmail')
     win.localStorage.removeItem('newConversationDraftWhatsApp')
+    win.localStorage.removeItem('newConversationLogInbox')
     win.localStorage.setItem(channel === 'email' ? 'newConversationDraftEmail' : 'newConversationDraftWhatsApp', JSON.stringify(draft))
   } })
   expand()
@@ -141,6 +142,35 @@ describe('Composer drafts', () => {
     submit()
     cy.wait('@retrySend').its('request.body.attachments').should('deep.eq', [801])
     checkSaved('Email', (draft) => expect(draft).to.eq(null))
+  })
+
+  it('logs without email fields, keeps the mode in the draft and restores the email form', () => {
+    cy.intercept('GET', '**/api/v1/agents/me', (req) => req.continue((res) => {
+      res.body.data.permissions.push('messages:write_as_contact')
+    }))
+    visitDraft('email', { ...emailDraft, values: { ...emailDraft.values, cc: 'copy@example.com' } })
+    panel().contains('[role="tab"]', 'Log only').click()
+    panel().find('input[name="cc"]').should('not.be.visible')
+    panel().contains('button', /^BCC$/).should('not.exist')
+    panel().contains('label', 'Contact').should('be.visible')
+    panel().contains('label', 'Inbox').should('not.be.visible')
+    checkSaved('Email', (draft) => expect(draft.mode).to.eq('log'))
+    reloadDraft()
+    panel().contains('[role="tab"]', 'Log only').should('have.attr', 'data-state', 'active')
+    panel().contains('[role="tab"]', 'Send email').click()
+    panel().find('input[name="cc"]').should('be.visible').and('have.value', 'copy@example.com')
+    panel().contains('label', 'From').should('be.visible')
+    panel().contains('[role="tab"]', 'Log only').click()
+    panel().contains('button[type="submit"]', 'Log conversation')
+    submit()
+    cy.wait('@send').then(({ request }) => {
+      expect(request.body.initiator).to.eq('contact')
+      expect(request.body.inbox_id).to.eq(901)
+      expect(request.body.cc).to.deep.eq([])
+      expect(request.body).not.to.have.property('send_from')
+    })
+    checkSaved('Email', (draft) => expect(draft).to.eq(null))
+    cy.window().its('localStorage').invoke('getItem', 'newConversationLogInbox').should('eq', '901')
   })
 
   it('sends on Enter without toggling recipient fields', () => {

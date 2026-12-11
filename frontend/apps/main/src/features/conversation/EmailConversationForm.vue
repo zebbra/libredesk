@@ -1,10 +1,19 @@
 <template>
   <form @submit="createConversation" novalidate class="flex flex-col flex-1 min-h-0 overflow-y-auto">
     <div class="shrink-0">
+      <Tabs v-if="canLogAsContact" v-model="mode">
+        <TabsList class="w-max mx-3 mt-2 mb-1">
+          <TabsTrigger :value="EMAIL_MODE.SEND">{{ $t('conversation.modeSendEmail') }}</TabsTrigger>
+          <TabsTrigger :value="EMAIL_MODE.LOG">{{ $t('conversation.modeLogOnly') }}</TabsTrigger>
+        </TabsList>
+      </Tabs>
+
       <FormField v-slot="{ componentField }" name="inbox_id">
-        <FormItem :class="ROW_CLASS">
+        <FormItem v-show="!logOnly || showLogInbox" :class="ROW_CLASS">
           <div class="flex items-center gap-2">
-            <FormLabel :class="ROW_LABEL_CLASS">{{ $t('globals.terms.from') }}</FormLabel>
+            <FormLabel :class="ROW_LABEL_CLASS">
+              {{ logOnly ? $t('globals.terms.inbox', 1) : $t('globals.terms.from') }}
+            </FormLabel>
             <Select v-bind="componentField">
               <FormControl>
                 <SelectTrigger :class="ROW_INPUT_CLASS">
@@ -30,6 +39,7 @@
             >
               <Select v-bind="sendFromField">
                 <SelectTrigger
+                  v-show="!logOnly"
                   :class="ROW_INPUT_CLASS"
                   :aria-label="t('globals.terms.fromEmailAddress', 1)"
                 >
@@ -52,7 +62,9 @@
       <FormField name="contact_email">
         <FormItem :class="[ROW_CLASS, 'relative']">
           <div class="flex items-center gap-2">
-            <FormLabel :class="ROW_LABEL_CLASS">{{ $t('globals.terms.to') }}</FormLabel>
+            <FormLabel :class="ROW_LABEL_CLASS">
+              {{ logOnly ? $t('globals.terms.contact', 1) : $t('globals.terms.to') }}
+            </FormLabel>
             <FormControl>
               <Input
                 ref="emailInputRef"
@@ -67,7 +79,7 @@
               />
             </FormControl>
             <Button
-              v-if="!showCc"
+              v-if="!logOnly && !showCc"
               type="button"
               size="sm"
               variant="ghost"
@@ -77,7 +89,7 @@
               {{ $t('replyBox.cc') }}
             </Button>
             <Button
-              v-if="!showBcc"
+              v-if="!logOnly && !showBcc"
               type="button"
               size="sm"
               variant="ghost"
@@ -119,7 +131,7 @@
         v-slot="{ componentField }"
         :name="field.name"
       >
-        <FormItem :class="ROW_CLASS">
+        <FormItem v-show="!logOnly" :class="ROW_CLASS">
           <div class="flex items-center gap-2">
             <FormLabel :class="ROW_LABEL_CLASS">{{ field.label }}</FormLabel>
             <FormControl>
@@ -227,7 +239,7 @@
             <Editor
               v-model:htmlContent="componentField.modelValue"
               @update:htmlContent="(value) => componentField.onChange(value)"
-              :placeholder="isCramped ? t('globals.terms.typeMessage') : t('editor.hint.newLineCtrlK')"
+              :placeholder="editorPlaceholder"
               :insertContent="insertContent"
               :autoFocus="false"
               :enableInlineImages="true"
@@ -268,21 +280,9 @@
         :showSendButton="false"
         :showGenerateReply="false"
       />
-      <div class="flex items-center gap-3">
-        <div v-if="canLogAsContact" class="relative flex items-center gap-2">
-          <Checkbox
-            id="log-without-sending"
-            :checked="logWithoutSending"
-            @update:checked="(v) => (logWithoutSending = v)"
-          />
-          <Label for="log-without-sending" class="text-xs font-normal cursor-pointer">
-            {{ $t('conversation.logWithoutSending') }}
-          </Label>
-        </div>
-        <Button type="submit" :disabled="isDisabled" :isLoading="loading">
-          {{ logWithoutSending ? $t('conversation.logAction') : $t('globals.messages.send') }}
-        </Button>
-      </div>
+      <Button type="submit" :disabled="isDisabled" :isLoading="loading">
+        {{ logOnly ? $t('conversation.logAction') : $t('globals.messages.send') }}
+      </Button>
     </div>
   </form>
 </template>
@@ -292,8 +292,7 @@ const RECIPIENT_TOGGLE_CLASS = 'shrink-0 px-2 text-muted-foreground'
 
 import { Button } from '@shared-ui/components/ui/button'
 import { Input } from '@shared-ui/components/ui/input'
-import { Checkbox } from '@shared-ui/components/ui/checkbox/index.js'
-import { Label } from '@shared-ui/components/ui/label'
+import { Tabs, TabsList, TabsTrigger } from '@shared-ui/components/ui/tabs'
 import { permissions as perms } from '@main/constants/permissions.js'
 import { useForm } from 'vee-validate'
 import { toTypedSchema } from '@vee-validate/zod'
@@ -304,7 +303,7 @@ import {
   FormLabel,
   FormMessage
 } from '@shared-ui/components/ui/form'
-import { z } from 'zod'
+import { useStorage } from '@vueuse/core'
 import { ref, watch, onUnmounted, nextTick, onMounted, computed } from 'vue'
 import ReplyBoxAttachmentPreview from '@/features/conversation/message/attachment/ReplyBoxAttachmentPreview.vue'
 import { useConversationStore } from '@/stores/conversation'
@@ -330,9 +329,7 @@ import { useFileUpload } from '@/composables/useFileUpload'
 import Editor from '@/components/editor/ConversationEditor.vue'
 import SelectAgentCombobox from '@main/components/combobox/SelectAgentCombobox.vue'
 import SelectTeamCombobox from '@main/components/combobox/SelectTeamCombobox.vue'
-import { UserTypeAgent, UserTypeContact } from '@/constants/user'
 import { IdCard, X } from 'lucide-vue-next'
-import { validateEmail } from '@shared-ui/utils/string'
 import {
   ROW_CLASS,
   ROW_LABEL_CLASS,
@@ -346,6 +343,12 @@ import api from '@/api'
 import { useContactSearch } from '@/features/conversation/useContactSearch.js'
 import ContactSearchResults from '@/features/conversation/ContactSearchResults.vue'
 import { useNewConversationDraft } from '@/features/conversation/useNewConversationDraft.js'
+import {
+  EMAIL_MODE,
+  applyEmailMode,
+  createEmailConversationSchema,
+  pickLogInbox
+} from '@/features/conversation/emailConversationMode.js'
 import { useClearBlockedSelfAssignee } from '@/features/conversation/useClearBlockedSelfAssignee.js'
 import { hasPendingInlineUpload } from '@main/composables/useInlineImageUpload'
 import { useIsComposerCramped } from '@main/composables/useIsComposerCramped'
@@ -368,9 +371,13 @@ const selectedContact = ref(null)
 const emailInputRef = ref(null)
 const draft = useNewConversationDraft('email')
 const showCc = ref(false)
-// Logs the first message as received from the contact, e.g. after a phone call, so no email goes out.
-const logWithoutSending = ref(false)
 const canLogAsContact = computed(() => userStore.can(perms.MESSAGES_WRITE_AS_CONTACT))
+// Log only records the first message as received from the contact, e.g. after a phone call, so no email goes out.
+const mode = ref(EMAIL_MODE.SEND)
+const logOnly = computed(() => mode.value === EMAIL_MODE.LOG && canLogAsContact.value)
+const lastLogInbox = useStorage('newConversationLogInbox', null)
+const emailInboxIds = computed(() => inboxStore.emailOptions.map((option) => option.value))
+const showLogInbox = computed(() => emailInboxIds.value.length !== 1)
 const showBcc = ref(false)
 const recipientInputRefs = {}
 
@@ -394,12 +401,6 @@ const hideRecipientField = (field) => {
   else showBcc.value = false
   form.setFieldValue(field, '', false)
 }
-
-const splitEmails = (value) =>
-  (value || '')
-    .split(',')
-    .map((e) => e.trim())
-    .filter(Boolean)
 
 const handleEmojiSelect = (emoji) => {
   insertContent.value = undefined
@@ -425,27 +426,15 @@ const isDisabled = computed(() => {
   return false
 })
 
-const emailListSchema = z
-  .string()
-  .refine((v) => splitEmails(v).every(validateEmail), { message: t('validation.invalidEmail') })
-  .default('')
+const formSchema = createEmailConversationSchema({
+  t,
+  isEmailInbox: (val) => emailInboxIds.value.includes(val),
+  isLogOnly: () => logOnly.value
+})
 
-const formSchema = z.object({
-  subject: z.string().min(1, t('validation.subjectCannotBeEmpty')),
-  content: z.string().min(1, t('validation.messageCannotBeEmpty')),
-  inbox_id: z
-    .any()
-    .refine((val) => inboxStore.emailOptions.some((option) => option.value === val), {
-      message: t('globals.messages.required')
-    }),
-  team_id: z.any().optional(),
-  agent_id: z.any().optional(),
-  send_from: z.string().optional(),
-  contact_email: z.string().email(t('validation.invalidEmail')),
-  cc: emailListSchema,
-  bcc: emailListSchema,
-  first_name: z.string().min(1, t('globals.messages.required')),
-  last_name: z.string().optional()
+const editorPlaceholder = computed(() => {
+  if (logOnly.value) return t('conversation.logPlaceholder')
+  return isCramped.value ? t('globals.terms.typeMessage') : t('editor.hint.newLineCtrlK')
 })
 
 onUnmounted(() => {
@@ -525,22 +514,32 @@ const { searchResults, highlightedIndex, handleSearchContacts, handleSearchKeydo
     }
   })
 
-const createConversation = form.handleSubmit(async (values) => {
+watch(
+  [logOnly, emailInboxIds],
+  () => {
+    if (!logOnly.value) return
+    const inboxId = pickLogInbox(emailInboxIds.value, form.values.inbox_id, lastLogInbox.value)
+    if (inboxId !== form.values.inbox_id) form.setFieldValue('inbox_id', inboxId, false)
+  },
+  { immediate: true }
+)
+
+const createConversation = form.handleSubmit(async (formValues) => {
   loading.value = true
+  const isLog = logOnly.value
   try {
+    const values = applyEmailMode(formValues, isLog)
+    if (isLog) lastLogInbox.value = values.inbox_id
     values.inbox_id = Number(values.inbox_id)
     values.team_id = values.team_id && values.team_id !== 'none' ? Number(values.team_id) : null
     values.agent_id =
       values.agent_id && values.agent_id !== 'none' ? Number(values.agent_id) : null
-    values.cc = splitEmails(values.cc)
-    values.bcc = splitEmails(values.bcc)
     values.attachments = mediaFiles.value.map((file) => file.id)
     if (selectedContact.value?.external_user_id) {
       values.external_user_id = selectedContact.value.external_user_id
     }
     // Form data is a snapshot from search. Never let it overwrite the stored contact.
     values.reuse_contact = true
-    values.initiator = logWithoutSending.value && canLogAsContact.value ? UserTypeContact : UserTypeAgent
     const conversation = await api.createConversation(values)
     const conversationUUID = conversation.data.data.uuid
 
@@ -585,7 +584,8 @@ const hasMessageContent = (html) => !!html && (html.replace(/<[^>]*>/g, '').trim
 
 function restoreDraft () {
   if (!draft.value?.values) return
-  const { values, contact, attachments = [] } = draft.value
+  const { values, contact, attachments = [], mode: draftMode } = draft.value
+  if (draftMode === EMAIL_MODE.LOG) mode.value = draftMode
   form.setValues(values, false)
   setMediaFiles([...attachments])
   selectedContact.value = contact || null
@@ -595,10 +595,10 @@ function restoreDraft () {
 }
 
 watch(
-  [() => form.values, selectedContact, mediaFiles],
-  ([values, contact, attachments]) => {
+  [() => form.values, selectedContact, mediaFiles, mode],
+  ([values, contact, attachments, currentMode]) => {
     draft.value = hasDraftContent(values) || attachments.length
-      ? { values: { ...values }, contact, attachments: [...attachments] }
+      ? { values: { ...values }, contact, attachments: [...attachments], mode: currentMode }
       : null
   },
   { deep: true }
