@@ -104,7 +104,26 @@
     <!-- Messages & reply box -->
     <div class="flex min-h-0 flex-1 flex-col overflow-hidden">
       <MessageList class="min-h-0 flex-1 overflow-y-auto" />
-      <WhatsAppComposer v-if="isWhatsAppChannel && canCompose" />
+      <div
+        v-if="mergedInto"
+        class="flex shrink-0 items-start gap-2 border-t border-border px-4 py-3 text-sm"
+        role="status"
+      >
+        <GitMerge class="mt-0.5 size-4 shrink-0 text-muted-foreground" aria-hidden="true" />
+        <div class="min-w-0">
+          <p>
+            {{ t('conversation.links.mergedInto') }}
+            <router-link
+              :to="{ name: route.name, params: { ...route.params, uuid: mergedInto.uuid } }"
+              class="font-medium underline-offset-2 hover:underline"
+            >
+              #{{ mergedInto.reference_number }} – {{ mergedInto.subject }}
+            </router-link>
+          </p>
+          <p class="text-muted-foreground">{{ t('conversation.mergedIntoHint') }}</p>
+        </div>
+      </div>
+      <WhatsAppComposer v-else-if="isWhatsAppChannel && canCompose" />
       <ReplyBox v-else-if="canCompose" />
     </div>
 
@@ -131,7 +150,7 @@ const MOBILE_ICON_BUTTON_CLASS = 'w-11 h-11 lg:w-8 lg:h-8 p-0'
 import { computed, ref, onMounted, onUnmounted } from 'vue'
 import { useConversationStore } from '@main/stores/conversation'
 import { useUserStore } from '@main/stores/user'
-import { Clock, MoreHorizontal, ChevronLeft, PanelRight, PanelRightClose } from 'lucide-vue-next'
+import { Clock, MoreHorizontal, ChevronLeft, PanelRight, PanelRightClose, GitMerge } from 'lucide-vue-next'
 import { useRoute, useRouter } from 'vue-router'
 import { useIsMobile } from '@shared-ui/composables'
 import {
@@ -250,9 +269,11 @@ const summarize = async () => {
 
 const mergeOpen = ref(false)
 const merging = ref(false)
+const mergedInto = computed(() => conversationStore.current?.merged_into)
 const canMerge = computed(
   () =>
     conversationStore.current?.inbox_channel === 'email' &&
+    !mergedInto.value &&
     userStore.can(perms.CONVERSATIONS_WRITE)
 )
 

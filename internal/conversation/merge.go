@@ -30,33 +30,9 @@ func (m *Manager) MergeConversations(sourceUUID, targetUUID string, actor umodel
 
 	m.lo.Info("merging conversations", "source_uuid", sourceUUID, "target_uuid", targetUUID, "actor_id", actor.ID)
 
-	tx, err := m.db.Beginx()
+	moved, err := m.mergeMessages(source.ID, target.ID, actor.ID)
 	if err != nil {
-		m.lo.Error("error beginning merge transaction", "error", err)
-		return envelope.NewError(envelope.GeneralError, m.i18n.T("globals.messages.somethingWentWrong"), nil)
-	}
-	defer tx.Rollback()
-
-	var moved int
-	if err := tx.Stmtx(m.q.MoveConversationMessages).Get(&moved, source.ID, target.ID, pq.Array([]int64{})); err != nil {
-		m.lo.Error("error moving messages for merge", "error", err)
-		return envelope.NewError(envelope.GeneralError, m.i18n.T("globals.messages.somethingWentWrong"), nil)
-	}
-	for _, stmt := range []txStmt{
-		{m.q.CopyConversationParticipants, []any{source.ID, target.ID}},
-		{m.q.CopyConversationTags, []any{source.ID, target.ID}},
-		{m.q.RefreshConversationLastMessage, []any{target.ID}},
-		{m.q.RefreshConversationLastMessage, []any{source.ID}},
-		{m.q.InsertConversationLink, []any{source.ID, target.ID, models.LinkTypeMerged, actor.ID}},
-	} {
-		if _, err := tx.Stmtx(stmt.stmt).Exec(stmt.args...); err != nil {
-			m.lo.Error("error merging conversations", "error", err)
-			return envelope.NewError(envelope.GeneralError, m.i18n.T("globals.messages.somethingWentWrong"), nil)
-		}
-	}
-	if err := tx.Commit(); err != nil {
-		m.lo.Error("error committing merge", "error", err)
-		return envelope.NewError(envelope.GeneralError, m.i18n.T("globals.messages.somethingWentWrong"), nil)
+		return err
 	}
 
 	m.insertLinkActivity(models.ActivityMergedInto, source.UUID, target, actor)
@@ -70,9 +46,51 @@ func (m *Manager) MergeConversations(sourceUUID, targetUUID string, actor umodel
 		m.lo.Error("error evaluating SLA after merge", "uuid", target.UUID, "error", err)
 	}
 	m.BroadcastConversationUpdate(target.UUID, map[string]any{"merged_from": source.UUID})
-	m.BroadcastConversationUpdate(source.UUID, map[string]any{"merged_into": target.UUID})
+	m.BroadcastConversationUpdate(source.UUID, map[string]any{"merged_into": map[string]any{
+		"uuid":             target.UUID,
+		"reference_number": target.ReferenceNumber,
+		"subject":          target.Subject.String,
+	}})
 	m.lo.Info("merged conversations", "source_uuid", sourceUUID, "target_uuid", targetUUID, "messages_moved", moved)
 	return nil
+}
+
+// mergeMessages moves every message, participant and tag of the source into the target and links the two, in one transaction.
+// Moved messages record the source in their meta.
+func (m *Manager) mergeMessages(sourceID, targetID, actorID int) (int, error) {
+	tx, err := m.db.Beginx()
+	if err != nil {
+		m.lo.Error("error beginning merge transaction", "error", err)
+		return 0, envelope.NewError(envelope.GeneralError, m.i18n.T("globals.messages.somethingWentWrong"), nil)
+	}
+	defer tx.Rollback()
+
+	if _, err := tx.Stmtx(m.q.TagMergedMessages).Exec(sourceID); err != nil {
+		m.lo.Error("error tagging messages for merge", "error", err)
+		return 0, envelope.NewError(envelope.GeneralError, m.i18n.T("globals.messages.somethingWentWrong"), nil)
+	}
+	var moved int
+	if err := tx.Stmtx(m.q.MoveConversationMessages).Get(&moved, sourceID, targetID, pq.Array([]int64{})); err != nil {
+		m.lo.Error("error moving messages for merge", "error", err)
+		return 0, envelope.NewError(envelope.GeneralError, m.i18n.T("globals.messages.somethingWentWrong"), nil)
+	}
+	for _, stmt := range []txStmt{
+		{m.q.CopyConversationParticipants, []any{sourceID, targetID}},
+		{m.q.CopyConversationTags, []any{sourceID, targetID}},
+		{m.q.RefreshConversationLastMessage, []any{targetID}},
+		{m.q.RefreshConversationLastMessage, []any{sourceID}},
+		{m.q.InsertConversationLink, []any{sourceID, targetID, models.LinkTypeMerged, actorID}},
+	} {
+		if _, err := tx.Stmtx(stmt.stmt).Exec(stmt.args...); err != nil {
+			m.lo.Error("error merging conversations", "error", err)
+			return 0, envelope.NewError(envelope.GeneralError, m.i18n.T("globals.messages.somethingWentWrong"), nil)
+		}
+	}
+	if err := tx.Commit(); err != nil {
+		m.lo.Error("error committing merge", "error", err)
+		return 0, envelope.NewError(envelope.GeneralError, m.i18n.T("globals.messages.somethingWentWrong"), nil)
+	}
+	return moved, nil
 }
 
 // GetConversationLinks returns the conversations linked to the given one.
@@ -83,6 +101,31 @@ func (m *Manager) GetConversationLinks(conversationID int) ([]models.Conversatio
 		return links, envelope.NewError(envelope.GeneralError, m.i18n.T("globals.messages.somethingWentWrong"), nil)
 	}
 	return links, nil
+}
+
+// GetMergedInto returns the conversation the given one was merged into, or nil if it was not merged.
+func (m *Manager) GetMergedInto(conversationID int) (*models.ConversationLink, error) {
+	links, err := m.GetConversationLinks(conversationID)
+	if err != nil {
+		return nil, err
+	}
+	for _, l := range links {
+		if l.LinkType == models.LinkTypeMerged && l.Outgoing {
+			return &l, nil
+		}
+	}
+	return nil, nil
+}
+
+// GetMergedMessages returns the messages merged out of the given conversation, oldest first.
+// Conversations merged before their messages' origin was recorded return none.
+func (m *Manager) GetMergedMessages(conversationID int) ([]models.Message, error) {
+	messages := make([]models.Message, 0)
+	if err := m.q.GetMergedMessages.Select(&messages, conversationID); err != nil {
+		m.lo.Error("error fetching merged messages", "conversation_id", conversationID, "error", err)
+		return messages, envelope.NewError(envelope.GeneralError, m.i18n.T("globals.messages.somethingWentWrong"), nil)
+	}
+	return messages, nil
 }
 
 // LookupConversation finds a conversation by UUID or by reference number, with or without a leading '#'.

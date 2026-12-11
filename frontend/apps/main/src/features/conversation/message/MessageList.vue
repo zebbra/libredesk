@@ -14,7 +14,7 @@
             v-for="row in messageRows"
             :key="row.message.render_key || row.message.uuid"
             :data-message-uuid="row.message.uuid"
-            :class="[row.spacingClass, { 'my-2': row.message.type === 'activity' }]"
+            :class="[row.spacingClass, { 'my-2': row.message.type === 'activity', 'opacity-60': row.message.former }]"
           >
             <DaySeparator
               v-if="row.showDaySeparator"
@@ -27,6 +27,7 @@
                 :direction="row.message.type"
                 :group-with-prev="row.groupWithPrev"
                 :group-with-next="row.groupWithNext"
+                :read-only="row.message.former"
               />
             </div>
             <div v-else-if="row.message.type === 'outgoing' && row.message.private">
@@ -35,6 +36,7 @@
                 direction="outgoing"
                 :group-with-prev="row.groupWithPrev"
                 :group-with-next="row.groupWithNext"
+                :read-only="row.message.former"
               />
             </div>
             <div v-else-if="row.message.type === 'activity'">
@@ -94,6 +96,9 @@ import { useEmitter } from '@main/composables/useEmitter'
 import { EMITTER_EVENTS } from '@main/constants/emitterEvents'
 import { useBulkActionPermissions } from '@main/composables/useBulkActionPermissions'
 import MessagesSkeleton from './MessagesSkeleton.vue'
+import { sameMergeOrigin, withFormerMessages } from './mergedMessages.js'
+import api from '@main/api'
+import { handleHTTPError } from '@shared-ui/utils/http.js'
 import { TypingIndicator } from '@shared-ui/components/TypingIndicator'
 import { useStickyScroll } from '@shared-ui/composables'
 import { delayedLoading } from '@main/utils/delayed-loading'
@@ -272,6 +277,7 @@ const canGroup = (a, b) => {
   if (a.type !== b.type) return false
   if (Boolean(a.private) !== Boolean(b.private)) return false
   if (a.status === 'failed' || b.status === 'failed') return false
+  if (!sameMergeOrigin(a, b)) return false
 
   const aSenderId = a.author?.id ?? a.sender_id
   const bSenderId = b.author?.id ?? b.sender_id
@@ -337,8 +343,28 @@ const fillShortThread = () => {
 
 watch([threadHeight, readReady], fillShortThread, { flush: 'post' })
 
+// A conversation merged into another shows its former messages, which now live in the target.
+const formerMessages = ref([])
+watch(
+  () => [conversationStore.current?.uuid, conversationStore.current?.merged_into?.uuid],
+  async ([uuid, mergedInto]) => {
+    formerMessages.value = []
+    if (!uuid || !mergedInto) return
+    try {
+      const resp = await api.getMergedMessages(uuid)
+      if (conversationStore.current?.uuid === uuid) formerMessages.value = resp.data.data
+    } catch (error) {
+      emitter.emit(EMITTER_EVENTS.SHOW_TOAST, {
+        variant: 'destructive',
+        description: handleHTTPError(error).message
+      })
+    }
+  },
+  { immediate: true }
+)
+
 const messageRows = computed(() => {
-  const messages = conversationStore.conversationMessages
+  const messages = withFormerMessages(formerMessages.value, conversationStore.conversationMessages)
   return messages.map((message, index) => {
     const groupWithPrev = canGroup(messages[index - 1], message)
     const groupWithNext = canGroup(message, messages[index + 1])

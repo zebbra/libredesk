@@ -4,6 +4,7 @@ import (
 	"strings"
 
 	amodels "github.com/abhinavxd/libredesk/internal/auth/models"
+	cmodels "github.com/abhinavxd/libredesk/internal/conversation/models"
 	"github.com/abhinavxd/libredesk/internal/envelope"
 	umodels "github.com/abhinavxd/libredesk/internal/user/models"
 	"github.com/zerodha/fastglue"
@@ -106,4 +107,46 @@ func handleGetMergeCandidates(r *fastglue.Request) error {
 		return sendErrorEnvelope(r, err)
 	}
 	return r.SendEnvelope(results)
+}
+
+// handleGetMergedMessages returns the former messages of a conversation that was merged into another, read-only.
+func handleGetMergedMessages(r *fastglue.Request) error {
+	var (
+		app   = r.Context.(*App)
+		uuid  = r.RequestCtx.UserValue("uuid").(string)
+		auser = r.RequestCtx.UserValue("user").(amodels.User)
+	)
+	user, err := app.user.GetAgentCachedOrLoad(auser.ID)
+	if err != nil {
+		return sendErrorEnvelope(r, err)
+	}
+	messages, err := getMergedMessages(app, uuid, user)
+	if err != nil {
+		return sendErrorEnvelope(r, err)
+	}
+	rootURL, _ := app.setting.GetAppRootURL()
+	app.conversation.RenderMessagesArticleReferences(messages)
+	for i := range messages {
+		app.conversation.SignAttachmentURLs(messages[i].Attachments)
+		resolveQuotedCIDs(app, &messages[i])
+		resolveAttachmentCIDs(&messages[i], rootURL)
+	}
+	app.conversation.ProcessCSATStatus(messages)
+	if r.RequestCtx.UserValue("auth_method") != authMethodAPIKey {
+		for i := range messages {
+			if messages[i].HasCSAT() {
+				messages[i].StripCSATUUID()
+			}
+		}
+	}
+	return r.SendEnvelope(messages)
+}
+
+// getMergedMessages returns the messages merged out of a conversation the user may read, wherever they are now.
+func getMergedMessages(app *App, uuid string, user umodels.User) ([]cmodels.Message, error) {
+	conv, err := enforceConversationAccess(app, uuid, user)
+	if err != nil {
+		return nil, err
+	}
+	return app.conversation.GetMergedMessages(conv.ID)
 }

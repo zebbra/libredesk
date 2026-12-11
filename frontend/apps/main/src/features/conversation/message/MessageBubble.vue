@@ -36,6 +36,7 @@
       <p v-else class="text-muted-foreground text-sm font-medium">
         {{ getFullName }}
       </p>
+      <MergedFromTag :message="message" />
     </div>
 
     <!-- Message Bubble -->
@@ -331,6 +332,7 @@ import { allowedCssProperties } from 'lettersanitizer'
 import ImageLightbox from '@/components/ImageLightbox.vue'
 import BubbleAttachmentPreview from '@main/features/conversation/message/attachment/BubbleAttachmentPreview.vue'
 import MessageEnvelope from './MessageEnvelope.vue'
+import MergedFromTag from './MergedFromTag.vue'
 import CSATResponseDisplay from './CSATResponseDisplay.vue'
 import api from '@main/api'
 import { containsQuoteMarkers } from '@shared-ui/utils/quotedContent.js'
@@ -381,6 +383,10 @@ const props = defineProps({
     default: false
   },
   groupWithNext: {
+    type: Boolean,
+    default: false
+  },
+  readOnly: {
     type: Boolean,
     default: false
   }
@@ -506,12 +512,14 @@ const isPrivateMessage = computed(() => isOutgoing.value && props.message.privat
 const isDeleted = computed(() => !!props.message.meta?.deleted_at)
 const canDeleteNote = computed(
   () =>
+    !props.readOnly &&
     isPrivateMessage.value &&
     !isDeleted.value &&
     (props.message.sender_id === userStore.userID || userStore.hasAdminRole)
 )
 const canSplit = computed(
   () =>
+    !props.readOnly &&
     props.message.type !== 'activity' &&
     !props.message.private &&
     !isDeleted.value &&
@@ -526,7 +534,7 @@ const deliveryStatusLabel = computed(() => {
   if (deliveryStatus.value === 'delivered') return t('globals.terms.delivered')
   return t('globals.terms.sent')
 })
-const showRetry = computed(() => isOutgoing.value && props.message.status === 'failed' && props.message.sender_id === userStore.userID)
+const showRetry = computed(() => !props.readOnly && isOutgoing.value && props.message.status === 'failed' && props.message.sender_id === userStore.userID)
 
 const sendFailureReason = computed(() =>
   props.message.status === 'failed' ? props.message.meta?.provider_failure_reason : null

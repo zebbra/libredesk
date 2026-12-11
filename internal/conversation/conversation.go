@@ -341,6 +341,8 @@ type queries struct {
 	AssignProactiveTeam      *sqlx.Stmt `query:"assign-proactive-team"`
 	// Merge, split and link queries.
 	MoveConversationMessages       *sqlx.Stmt `query:"move-conversation-messages"`
+	TagMergedMessages              *sqlx.Stmt `query:"tag-merged-messages"`
+	GetMergedMessages              *sqlx.Stmt `query:"get-merged-messages"`
 	CopyConversationParticipants   *sqlx.Stmt `query:"copy-conversation-participants"`
 	CopyConversationTags           *sqlx.Stmt `query:"copy-conversation-tags"`
 	RefreshConversationLastMessage *sqlx.Stmt `query:"refresh-conversation-last-message"`
