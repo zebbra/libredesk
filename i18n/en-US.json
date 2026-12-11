@@ -785,6 +785,8 @@
   "conversation.mergeSearchEmpty": "No conversation of this inbox found",
   "conversation.mergeSuccess": "Conversation merged",
   "conversation.mergeAction": "Merge",
+  "conversation.mergedFromTag": "from #{ref}",
+  "conversation.mergedIntoHint": "Its messages are read-only here. Reply in the conversation it was merged into.",
   "conversation.links.title": "Linked conversations",
   "conversation.links.empty": "No linked conversations",
   "conversation.links.add": "Link",

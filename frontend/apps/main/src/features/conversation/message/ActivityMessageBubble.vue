@@ -9,6 +9,7 @@
         {{ message.content }}
       </router-link>
       <template v-else>{{ message.content }}</template>
+      <MergedFromTag :message="message" class="ml-1" />
       <Tooltip>
         <TooltipTrigger>
           <span class="text-xs ml-1">{{ format(message.updated_at, 'h:mm a') }}</span>
@@ -26,6 +27,7 @@
 <script setup>
 import { format } from 'date-fns'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@shared-ui/components/ui/tooltip'
+import MergedFromTag from './MergedFromTag.vue'
 
 defineProps({
   message: Object

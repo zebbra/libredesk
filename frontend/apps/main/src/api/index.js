@@ -351,6 +351,8 @@ const mergeConversation = (uuid, target) =>
 const getMergeCandidates = (uuid, q) =>
   http.get(`/api/v1/conversations/${uuid}/merge-candidates`, { params: { q } })
 const getConversationLinks = (uuid) => http.get(`/api/v1/conversations/${uuid}/links`)
+const getMergedMessages = (uuid) =>
+  http.get(`/api/v1/conversations/${uuid}/merged-messages`, { abortOnRoute: true })
 const linkConversation = (uuid, target) =>
   http.post(`/api/v1/conversations/${uuid}/links`, { target })
 const unlinkConversation = (uuid, other) =>
@@ -772,6 +774,7 @@ export default {
   mergeConversation,
   getMergeCandidates,
   getConversationLinks,
+  getMergedMessages,
   linkConversation,
   unlinkConversation,
   createUser,

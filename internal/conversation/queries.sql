@@ -1437,6 +1437,68 @@ WITH moved AS (
 )
 SELECT COUNT(*) FROM moved;
 
+-- name: tag-merged-messages
+-- Records the conversation a message is merged out of; a message merged again keeps its first origin.
+UPDATE conversation_messages m SET meta = m.meta || jsonb_build_object(
+    'merged_from_conversation_id', c.id,
+    'merged_from_conversation_uuid', c.uuid,
+    'merged_from_reference_number', c.reference_number
+)
+FROM conversations c
+WHERE c.id = $1 AND m.conversation_id = $1 AND m.meta->'merged_from_conversation_id' IS NULL;
+
+-- name: get-merged-messages
+-- Messages merged out of conversation $1, wherever they are now along its chain of merge targets.
+WITH RECURSIVE targets AS (
+    SELECT linked_conversation_id AS id FROM conversation_links WHERE conversation_id = $1 AND link_type = 'merged'
+    UNION
+    SELECT l.linked_conversation_id FROM conversation_links l JOIN targets t ON l.conversation_id = t.id WHERE l.link_type = 'merged'
+)
+SELECT
+   m.id,
+   m.created_at,
+   m.updated_at,
+   m.status,
+   m.type,
+   m.content,
+   m.text_content,
+   m.content_type,
+   m.conversation_id,
+   m.uuid,
+   m.private,
+   m.sender_id,
+   m.sender_type,
+   m.meta,
+   c.uuid AS conversation_uuid,
+   u.id AS "author.id",
+   u.first_name AS "author.first_name",
+   u.last_name AS "author.last_name",
+   u.email AS "author.email",
+   u.avatar_url AS "author.avatar_url",
+   u.availability_status AS "author.availability_status",
+   u.type AS "author.type",
+   u.last_active_at AS "author.last_active_at",
+   COALESCE(
+     (SELECT json_agg(
+       json_build_object(
+         'name', filename,
+         'content_type', content_type,
+         'uuid', uuid,
+         'size', size,
+         'content_id', content_id,
+         'disposition', disposition
+       ) ORDER BY filename
+     ) FROM media
+     WHERE model_type = 'messages' AND model_id = m.id),
+   '[]'::json) AS attachments
+FROM conversation_messages m
+JOIN conversations c ON c.id = m.conversation_id
+JOIN users u ON m.sender_id = u.id
+WHERE m.conversation_id IN (SELECT id FROM targets)
+AND m.meta->>'merged_from_conversation_id' = $1::text
+AND NOT COALESCE((m.meta->>'continuity_email')::boolean, false)
+ORDER BY m.created_at, m.id;
+
 -- name: copy-conversation-participants
 INSERT INTO conversation_participants (user_id, conversation_id)
 SELECT user_id, $2 FROM conversation_participants WHERE conversation_id = $1

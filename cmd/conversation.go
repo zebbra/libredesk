@@ -398,6 +398,9 @@ func handleGetConversation(r *fastglue.Request) error {
 	}
 	// The current conversation stays in the list; the sidebar highlights it, like the conversation list does.
 	conv.PreviousConversations = prev
+	if conv.MergedInto, err = app.conversation.GetMergedInto(conv.ID); err != nil {
+		return sendErrorEnvelope(r, err)
+	}
 	return r.SendEnvelope(conv)
 }
 
