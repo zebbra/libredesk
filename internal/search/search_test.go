@@ -216,7 +216,7 @@ func TestConversationSearchFieldsAndRanking(t *testing.T) {
 		t.Fatalf("searching unsupported fields: %v", err)
 	}
 	if len(results) != 0 || hasMore || cursor != "" {
-		t.Fatalf("subject or name matched: results %d, has_more %t, cursor %q", len(results), hasMore, cursor)
+		t.Fatalf("contact name matched: results %d, has_more %t, cursor %q", len(results), hasMore, cursor)
 	}
 
 	messages, hasMore, cursor, err := manager.Messages(models.Query{Term: "ordinary", PageSize: 10}, scope)
@@ -334,6 +334,81 @@ func TestContactSearchMatchesName(t *testing.T) {
 				t.Fatalf("last name = %q, want empty string", results[0].LastName)
 			}
 		})
+	}
+}
+
+func TestConversationSearchMatchesSubject(t *testing.T) {
+	db := testutil.NewDB(t, "search_conversations_subject")
+	lo := logf.New(logf.Opts{})
+	manager, err := New(Opts{
+		DB:             db,
+		Lo:             &lo,
+		I18n:           testutil.NewI18n(t),
+		FilterLocation: func() string { return "UTC" },
+	})
+	if err != nil {
+		t.Fatalf("creating search manager: %v", err)
+	}
+	if _, err := db.Exec(`INSERT INTO inboxes (name, channel) VALUES ('Inbox', 'email')`); err != nil {
+		t.Fatal(err)
+	}
+	var agentID int
+	if err := db.Get(&agentID, `INSERT INTO users (type, first_name, last_name) VALUES ('agent', 'Agent', '') RETURNING id`); err != nil {
+		t.Fatal(err)
+	}
+
+	start := time.Date(2026, time.January, 1, 0, 0, 0, 0, time.UTC)
+	insertSearchConversation(t, db, "100", "carla@example.com", "Carla", "", "Printer offline", start)
+	assignedID, _ := insertSearchConversation(t, db, "101", "printer@example.com", "Dan", "", "Broken PRINTER tray", start.Add(time.Hour))
+	insertSearchConversation(t, db, "102", "erin@example.com", "Erin", "", "Invoice question", start.Add(2*time.Hour))
+	insertSearchConversation(t, db, "103", "fred@example.com", "Fred", "", "Order 100 is missing", start.Add(3*time.Hour))
+	insertSearchConversation(t, db, "104", "gina@example.com", "Gina", "", `Rate%_\value`, start.Add(4*time.Hour))
+	if _, err := db.Exec(`UPDATE conversations SET assigned_user_id = $1 WHERE id = $2`, agentID, assignedID); err != nil {
+		t.Fatal(err)
+	}
+
+	references := func(results []models.ConversationResult) []string {
+		refs := make([]string, 0, len(results))
+		for _, result := range results {
+			refs = append(refs, result.ReferenceNumber)
+		}
+		return refs
+	}
+
+	scope := models.ReadScope{UserID: agentID, Read: true, ReadAll: true}
+	for term, want := range map[string]string{
+		"printer":       "101,100",
+		"TRAY":          "101",
+		"invoice":       "102",
+		"100":           "100,103",
+		`%_\`:           "104",
+		"no such thing": "",
+	} {
+		results, _, _, err := manager.Conversations(models.Query{Term: term, PageSize: 10}, scope)
+		if err != nil {
+			t.Fatalf("searching conversations for %q: %v", term, err)
+		}
+		if got := strings.Join(references(results), ","); got != want {
+			t.Fatalf("conversation search for %q returned %q, want %q", term, got, want)
+		}
+	}
+
+	results, hasMore, cursor, err := manager.Conversations(models.Query{Term: "printer", PageSize: 1}, scope)
+	if err != nil || len(results) != 1 || results[0].ReferenceNumber != "101" || !hasMore || cursor == "" {
+		t.Fatalf("first subject page = %+v more=%t cursor=%q err=%v", results, hasMore, cursor, err)
+	}
+	results, hasMore, cursor, err = manager.Conversations(models.Query{Term: "printer", PageSize: 1, Cursor: cursor}, scope)
+	if err != nil || len(results) != 1 || results[0].ReferenceNumber != "100" || hasMore || cursor != "" {
+		t.Fatalf("second subject page = %+v more=%t cursor=%q err=%v", results, hasMore, cursor, err)
+	}
+
+	scope = models.ReadScope{UserID: agentID, Read: true, ReadAssigned: true}
+	results, _, _, err = manager.Conversations(models.Query{Term: "printer", PageSize: 10}, scope)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := strings.Join(references(results), ","); got != "101" {
+		t.Fatalf("subject search with assigned-only scope returned %q, want 101", got)
 	}
 }
 
