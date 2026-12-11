@@ -73,7 +73,7 @@ type queries struct {
 	SearchConversationsPage string     `query:"search-conversations-page"`
 	SearchMessages          string     `query:"search-messages"`
 	SearchContacts          *sqlx.Stmt `query:"search-contacts"`
-	MergeCandidates         string     `query:"merge-candidates"`
+	ConversationCandidates  string     `query:"conversation-candidates"`
 }
 
 // New creates a new search manager

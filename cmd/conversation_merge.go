@@ -6,6 +6,7 @@ import (
 	amodels "github.com/abhinavxd/libredesk/internal/auth/models"
 	cmodels "github.com/abhinavxd/libredesk/internal/conversation/models"
 	"github.com/abhinavxd/libredesk/internal/envelope"
+	smodels "github.com/abhinavxd/libredesk/internal/search/models"
 	umodels "github.com/abhinavxd/libredesk/internal/user/models"
 	"github.com/zerodha/fastglue"
 )
@@ -84,6 +85,21 @@ func handleGetConversationLinks(r *fastglue.Request) error {
 // handleGetMergeCandidates returns conversations of the same inbox the conversation in the path can be merged into,
 // searched by reference number, subject or contact with the query parameter q.
 func handleGetMergeCandidates(r *fastglue.Request) error {
+	return sendConversationCandidates(r, func(app *App, term string, conv *cmodels.Conversation, scope smodels.ReadScope) ([]smodels.ConversationResult, error) {
+		return app.search.MergeCandidates(term, conv.InboxID, conv.UUID, scope)
+	})
+}
+
+// handleGetLinkCandidates returns conversations of any inbox that can be linked to the conversation in the path,
+// searched like handleGetMergeCandidates.
+func handleGetLinkCandidates(r *fastglue.Request) error {
+	return sendConversationCandidates(r, func(app *App, term string, conv *cmodels.Conversation, scope smodels.ReadScope) ([]smodels.ConversationResult, error) {
+		return app.search.LinkCandidates(term, conv.UUID, scope)
+	})
+}
+
+// sendConversationCandidates checks access to the conversation in the path and sends the candidates find returns for it.
+func sendConversationCandidates(r *fastglue.Request, find func(*App, string, *cmodels.Conversation, smodels.ReadScope) ([]smodels.ConversationResult, error)) error {
 	var (
 		app   = r.Context.(*App)
 		uuid  = r.RequestCtx.UserValue("uuid").(string)
@@ -102,7 +118,7 @@ func handleGetMergeCandidates(r *fastglue.Request) error {
 	if err != nil {
 		return sendErrorEnvelope(r, err)
 	}
-	results, err := app.search.MergeCandidates(term, conv.InboxID, conv.UUID, scope)
+	results, err := find(app, term, conv, scope)
 	if err != nil {
 		return sendErrorEnvelope(r, err)
 	}
