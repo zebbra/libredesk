@@ -79,3 +79,31 @@ func handleGetConversationLinks(r *fastglue.Request) error {
 	}
 	return r.SendEnvelope(links)
 }
+
+// handleGetMergeCandidates returns conversations of the same inbox the conversation in the path can be merged into,
+// searched by reference number, subject or contact with the query parameter q.
+func handleGetMergeCandidates(r *fastglue.Request) error {
+	var (
+		app   = r.Context.(*App)
+		uuid  = r.RequestCtx.UserValue("uuid").(string)
+		auser = r.RequestCtx.UserValue("user").(amodels.User)
+		term  = string(r.RequestCtx.QueryArgs().Peek("q"))
+	)
+	user, err := app.user.GetAgentCachedOrLoad(auser.ID)
+	if err != nil {
+		return sendErrorEnvelope(r, err)
+	}
+	conv, err := enforceConversationAccess(app, uuid, user)
+	if err != nil {
+		return sendErrorEnvelope(r, err)
+	}
+	scope, err := readScope(app, user.ID)
+	if err != nil {
+		return sendErrorEnvelope(r, err)
+	}
+	results, err := app.search.MergeCandidates(term, conv.InboxID, conv.UUID, scope)
+	if err != nil {
+		return sendErrorEnvelope(r, err)
+	}
+	return r.SendEnvelope(results)
+}

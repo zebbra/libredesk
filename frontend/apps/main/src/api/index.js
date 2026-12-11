@@ -348,6 +348,8 @@ const splitMessage = (cuuid, uuid) =>
   http.post(`/api/v1/conversations/${cuuid}/messages/${uuid}/split`)
 const mergeConversation = (uuid, target) =>
   http.post(`/api/v1/conversations/${uuid}/merge`, { target })
+const getMergeCandidates = (uuid, q) =>
+  http.get(`/api/v1/conversations/${uuid}/merge-candidates`, { params: { q } })
 const getConversationLinks = (uuid) => http.get(`/api/v1/conversations/${uuid}/links`)
 const linkConversation = (uuid, target) =>
   http.post(`/api/v1/conversations/${uuid}/links`, { target })
@@ -768,6 +770,7 @@ export default {
   deleteMessage,
   splitMessage,
   mergeConversation,
+  getMergeCandidates,
   getConversationLinks,
   linkConversation,
   unlinkConversation,

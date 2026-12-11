@@ -101,6 +101,20 @@
       </DropdownMenuContent>
     </DropdownMenu>
 
+    <!-- Merge -->
+    <Button
+      v-if="canMerge"
+      variant="ghost"
+      size="icon"
+      :disabled="bulkLoading || conversationStore.selectedCount < 2"
+      :title="t('conversation.bulkMerge.action')"
+      :aria-label="t('conversation.bulkMerge.action')"
+      @click="mergeOpen = true"
+    >
+      <Merge class="w-4 h-4" />
+    </Button>
+    <BulkMergeDialog v-model:open="mergeOpen" />
+
     <Loader2 v-if="bulkLoading" class="w-4 h-4 animate-spin text-muted-foreground ml-2" />
 
     <Button
@@ -116,8 +130,9 @@
 </template>
 
 <script setup>
+import { ref } from 'vue'
 import { useI18n } from 'vue-i18n'
-import { UserPlus, Users, Tag, CircleDot, Loader2, X } from 'lucide-vue-next'
+import { UserPlus, Users, Tag, CircleDot, Loader2, X, Merge } from 'lucide-vue-next'
 import { Button } from '@shared-ui/components/ui/button'
 import { Checkbox } from '@shared-ui/components/ui/checkbox'
 import {
@@ -129,6 +144,7 @@ import {
 import SelectAgentCombobox from '@main/components/combobox/SelectAgentCombobox.vue'
 import SelectTeamCombobox from '@main/components/combobox/SelectTeamCombobox.vue'
 import SelectTagCombobox from '@main/components/combobox/SelectTagCombobox.vue'
+import BulkMergeDialog from './BulkMergeDialog.vue'
 import { useConversationStore } from '@/stores/conversation'
 import { useBulkActionPermissions } from '@/composables/useBulkActionPermissions'
 import { useBulkActions } from '@/composables/useBulkActions'
@@ -137,7 +153,8 @@ const conversationStore = useConversationStore()
 const { t } = useI18n()
 const { bulkLoading, bulkAssign, bulkAddTag, bulkUpdateStatus } = useBulkActions()
 
-const { canAssignAgent, canAssignTeam, canUpdateStatus, canUpdateTags } = useBulkActionPermissions()
+const { canAssignAgent, canAssignTeam, canUpdateStatus, canUpdateTags, canMerge } = useBulkActionPermissions()
+const mergeOpen = ref(false)
 
 const toggleSelectAll = () => {
   if (conversationStore.allSelected) {
