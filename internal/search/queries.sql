@@ -137,3 +137,31 @@ AND deleted_at IS NULL
 AND (email ILIKE $1 ESCAPE '\' OR phone_number ILIKE $1 ESCAPE '\'
      OR (first_name || ' ' || COALESCE(last_name, '')) ILIKE $1 ESCAPE '\')
 LIMIT $2;
+
+-- name: merge-candidates
+-- Conversations of one inbox an agent may merge into, by reference number, subject or contact;
+-- an exact reference number first, then those of the same contact.
+SELECT conversations.id
+FROM conversations
+JOIN users ON conversations.contact_id = users.id
+WHERE conversations.inbox_id = $11
+  AND conversations.uuid <> $12::uuid
+  AND (
+       $1 = ''
+    OR conversations.reference_number = $1
+    OR conversations.subject ILIKE $10 ESCAPE '\'
+    OR users.email ILIKE $10 ESCAPE '\'
+    OR CONCAT(users.first_name, ' ', users.last_name) ILIKE $10 ESCAPE '\'
+  )
+  AND $3
+  AND (
+       $4
+    OR ($5 AND conversations.assigned_user_id = $2)
+    OR ($6 AND conversations.assigned_team_id = ANY($9::int[]))
+    OR ($7 AND conversations.assigned_team_id = ANY($9::int[]) AND conversations.assigned_user_id IS NULL)
+    OR ($8 AND conversations.assigned_user_id IS NULL AND conversations.assigned_team_id IS NULL)
+  )
+ORDER BY (conversations.reference_number = $1) DESC,
+    (conversations.contact_id = (SELECT contact_id FROM conversations WHERE uuid = $12::uuid)) DESC,
+    conversations.last_message_at DESC NULLS LAST, conversations.id DESC
+LIMIT $13

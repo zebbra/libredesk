@@ -9,10 +9,11 @@ export function useBulkActionPermissions () {
   const canAssignTeam = computed(() => userStore.can(p.CONVERSATIONS_UPDATE_TEAM_ASSIGNEE))
   const canUpdateStatus = computed(() => userStore.can(p.CONVERSATIONS_UPDATE_STATUS))
   const canUpdateTags = computed(() => userStore.can(p.CONVERSATIONS_UPDATE_TAGS))
+  const canMerge = computed(() => userStore.can(p.CONVERSATIONS_WRITE))
 
   const canBulkAct = computed(
-    () => canAssignAgent.value || canAssignTeam.value || canUpdateStatus.value || canUpdateTags.value
+    () => canAssignAgent.value || canAssignTeam.value || canUpdateStatus.value || canUpdateTags.value || canMerge.value
   )
 
-  return { canAssignAgent, canAssignTeam, canUpdateStatus, canUpdateTags, canBulkAct }
+  return { canAssignAgent, canAssignTeam, canUpdateStatus, canUpdateTags, canMerge, canBulkAct }
 }
