@@ -22,12 +22,23 @@
         <X class="w-4 h-4" />
       </Button>
     </div>
-    <form v-if="canWrite" class="flex gap-2" @submit.prevent="link">
-      <Input v-model="target" :placeholder="t('conversation.links.addPlaceholder')" class="h-8" />
-      <Button type="submit" size="sm" variant="outline" :disabled="!target.trim() || saving">
-        {{ t('conversation.links.add') }}
-      </Button>
-    </form>
+    <Button v-if="canWrite" size="sm" variant="outline" class="w-full" @click="linkOpen = true">
+      {{ t('conversation.links.add') }}
+    </Button>
+    <Dialog :open="linkOpen" @update:open="linkOpen = $event">
+      <DialogContent class="sm:max-w-md">
+        <DialogHeader>
+          <DialogTitle>{{ t('conversation.links.add') }}</DialogTitle>
+          <DialogDescription>{{ t('conversation.links.addDescription') }}</DialogDescription>
+        </DialogHeader>
+        <ConversationSearch
+          v-if="linkOpen && conversationStore.current"
+          :source-uuid="conversationStore.current.uuid"
+          :disabled="saving"
+          @select="(c) => link(c.uuid)"
+        />
+      </DialogContent>
+    </Dialog>
   </div>
 </template>
 
@@ -36,7 +47,13 @@ import { ref, computed, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { X } from 'lucide-vue-next'
 import { Button } from '@shared-ui/components/ui/button'
-import { Input } from '@shared-ui/components/ui/input'
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogHeader,
+  DialogTitle
+} from '@shared-ui/components/ui/dialog'
 import { handleHTTPError } from '@shared-ui/utils/http.js'
 import api from '@main/api'
 import { useConversationStore } from '@main/stores/conversation'
@@ -44,6 +61,7 @@ import { useUserStore } from '@main/stores/user'
 import { useEmitter } from '@main/composables/useEmitter'
 import { EMITTER_EVENTS } from '@main/constants/emitterEvents.js'
 import { permissions as perms } from '@main/constants/permissions.js'
+import ConversationSearch from '@main/features/conversation/ConversationSearch.vue'
 
 const { t } = useI18n()
 const conversationStore = useConversationStore()
@@ -53,7 +71,7 @@ const emitter = useEmitter()
 const links = ref([])
 const loading = ref(false)
 const saving = ref(false)
-const target = ref('')
+const linkOpen = ref(false)
 const canWrite = computed(() => userStore.can(perms.CONVERSATIONS_WRITE))
 
 const linkLabel = (link) => {
@@ -85,13 +103,13 @@ const fetchLinks = async (uuid) => {
   }
 }
 
-const link = async () => {
+const link = async (target) => {
   const uuid = conversationStore.current?.uuid
-  if (!uuid || !target.value.trim()) return
+  if (!uuid || !target || saving.value) return
   saving.value = true
   try {
-    await api.linkConversation(uuid, target.value.trim())
-    target.value = ''
+    await api.linkConversation(uuid, target)
+    linkOpen.value = false
     await fetchLinks(uuid)
   } catch (error) {
     toastError(error)

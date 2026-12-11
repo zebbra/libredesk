@@ -86,6 +86,7 @@ func initHandlers(g *fastglue.Fastglue, hub *ws.Hub) {
 	g.GET("/api/v1/conversations/{uuid}/merge-candidates", perm(handleGetMergeCandidates, "conversations:write"))
 	g.POST("/api/v1/conversations/{cuuid}/messages/{uuid}/split", perm(handleSplitMessage, "conversations:write"))
 	g.GET("/api/v1/conversations/{uuid}/links", perm(handleGetConversationLinks, "conversations:read"))
+	g.GET("/api/v1/conversations/{uuid}/link-candidates", perm(handleGetLinkCandidates, "conversations:write"))
 	g.POST("/api/v1/conversations/{uuid}/links", perm(handleLinkConversation, "conversations:write"))
 	g.DELETE("/api/v1/conversations/{uuid}/links/{other}", perm(handleUnlinkConversation, "conversations:write"))
 	g.PUT("/api/v1/conversations/{uuid}/custom-attributes", auth(handleUpdateConversationCustomAttributes))

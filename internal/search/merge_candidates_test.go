@@ -31,7 +31,7 @@ func TestMergeCandidates(t *testing.T) {
 		return
 	}
 	source, _ := insert(inbox, "Printer broken", "2026-01-05T00:00:00Z")
-	_, invoiceRef := insert(inbox, "Invoice 2026-01", "2026-01-02T00:00:00Z")
+	invoice, invoiceRef := insert(inbox, "Invoice 2026-01", "2026-01-02T00:00:00Z")
 	insert(inbox, "Printer still broken", "2026-01-04T00:00:00Z")
 	insert(otherInbox, "Printer offer", "2026-01-06T00:00:00Z")
 	var stranger int
@@ -74,4 +74,25 @@ func TestMergeCandidates(t *testing.T) {
 	assertSubjects(subjects("100%", all))
 	// Without read access nothing is returned.
 	assertSubjects(subjects("", models.ReadScope{}))
+
+	// Link candidates come from all inboxes, without the source and the conversations already linked to it.
+	if _, err := db.Exec(`INSERT INTO conversation_links (conversation_id, linked_conversation_id, link_type)
+		SELECT (SELECT id FROM conversations WHERE uuid = $1), (SELECT id FROM conversations WHERE uuid = $2), 'related'`, invoice, source); err != nil {
+		t.Fatal(err)
+	}
+	linkSubjects := func(term string) []string {
+		t.Helper()
+		results, err := manager.LinkCandidates(term, source, all)
+		if err != nil {
+			t.Fatal(err)
+		}
+		var out []string
+		for _, r := range results {
+			out = append(out, r.Subject.String)
+		}
+		return out
+	}
+	assertSubjects(linkSubjects("printer"), "Printer offer", "Printer still broken")
+	assertSubjects(linkSubjects(""), "Printer offer", "Printer still broken", "Newest of another contact")
+	assertSubjects(linkSubjects("#"+invoiceRef))
 }

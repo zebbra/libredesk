@@ -114,9 +114,10 @@
           <DialogTitle>{{ t('conversation.merge') }}</DialogTitle>
           <DialogDescription>{{ t('conversation.mergeDescription') }}</DialogDescription>
         </DialogHeader>
-        <MergeTargetSearch
+        <ConversationSearch
           v-if="mergeOpen && conversationStore.current"
           :source-uuid="conversationStore.current.uuid"
+          same-inbox
           :disabled="merging"
           @select="(c) => merge(c.uuid)"
         />
@@ -154,7 +155,7 @@ import {
   DialogTitle
 } from '@shared-ui/components/ui/dialog'
 import MessageList from '@/features/conversation/message/MessageList.vue'
-import MergeTargetSearch from './merge/MergeTargetSearch.vue'
+import ConversationSearch from './ConversationSearch.vue'
 import ReplyBox from './ReplyBox.vue'
 import WhatsAppComposer from './WhatsAppComposer.vue'
 import { WHATSAPP_CHANNEL } from '@main/features/conversation/whatsappTemplate'

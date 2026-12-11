@@ -144,14 +144,22 @@ AND (email ILIKE $1 ESCAPE '\' OR phone_number ILIKE $1 ESCAPE '\'
      OR (first_name || ' ' || COALESCE(last_name, '')) ILIKE $1 ESCAPE '\')
 LIMIT $2;
 
--- name: merge-candidates
--- Conversations of one inbox an agent may merge into, by reference number, subject or contact;
--- an exact reference number first, then those of the same contact.
+-- name: conversation-candidates
+-- Conversations an agent may merge or link the source into, by reference number, subject or contact;
+-- an exact reference number first, then those of the same contact. $11 limits them to one inbox
+-- unless it is 0, $14 leaves out those already linked to the source.
 SELECT conversations.id
 FROM conversations
 JOIN users ON conversations.contact_id = users.id
-WHERE conversations.inbox_id = $11
+WHERE ($11 = 0 OR conversations.inbox_id = $11)
   AND conversations.uuid <> $12::uuid
+  AND NOT ($14 AND EXISTS (
+    SELECT 1
+    FROM conversation_links
+    JOIN conversations src ON src.uuid = $12::uuid
+    WHERE (conversation_links.conversation_id = src.id AND conversation_links.linked_conversation_id = conversations.id)
+       OR (conversation_links.linked_conversation_id = src.id AND conversation_links.conversation_id = conversations.id)
+  ))
   AND (
        $1 = ''
     OR conversations.reference_number = $1
